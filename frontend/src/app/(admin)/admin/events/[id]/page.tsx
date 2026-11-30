@@ -51,7 +51,6 @@ export default function AdminEventDetailPage({
   const [showScanner, setShowScanner] = useState(false);
 
   useEffect(() => {
-    useEventStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
