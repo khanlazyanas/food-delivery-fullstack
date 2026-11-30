@@ -56,13 +56,8 @@ export default function AdminCustomersPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerData | null>(null);
 
   useEffect(() => {
-    useOrderStore.persist.rehydrate();
-    useBookingStore.persist.rehydrate();
-    useTripStore.persist.rehydrate();
-    useEventStore.persist.rehydrate();
-    useCelebrationStore.persist.rehydrate();
-    setMounted(true);
-  }, []);
+  setMounted(true);
+}, []);
 
   // Combine all data into unique customers
   const customers = useMemo(() => {
