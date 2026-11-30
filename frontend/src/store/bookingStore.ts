@@ -57,12 +57,16 @@ type BookingStore = {
 
   // Table management (Admin)
   addTable: (table: Omit<Table, "id">) => Promise<void>;
+  updateTable: (id: string, updates: Partial<Table>) => void; // 👈 Wapas add kiya
+  deleteTable: (id: string) => void; // 👈 Wapas add kiya
+  toggleTableActive: (id: string) => void; // 👈 Wapas add kiya
+  resetToDefault: () => void; // 👈 Wapas add kiya
 
   // Booking management
   addBooking: (booking: any) => Promise<Booking | null>;
   updateBookingStatus: (id: string, status: BookingStatus) => Promise<void>;
   cancelBooking: (id: string, reason?: string) => Promise<void>;
-  updateBookingDateTime: (id: string, date: string, time: string) => void; // Frontend only for now
+  updateBookingDateTime: (id: string, date: string, time: string) => void; 
   getBookingById: (id: string) => Booking | undefined;
   
   // Availability
@@ -75,13 +79,13 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
   bookings: [],
   isLoading: false,
 
-  // 👇 Backend se Tables fetch karo
+  // ================= FETCH =================
   fetchTables: async () => {
     try {
       const response = await axios.get(`${API_URL}/bookings/tables`);
       const formattedTables = response.data.map((t: any) => ({
         ...t,
-        id: t._id, // MongoDB ID ko frontend id me map kiya
+        id: t._id,
       }));
       set({ tables: formattedTables });
     } catch (error) {
@@ -89,18 +93,16 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
     }
   },
 
-  // 👇 Backend se Bookings fetch karo
   fetchBookings: async () => {
     set({ isLoading: true });
     try {
       const response = await axios.get(`${API_URL}/bookings`);
-      // Backend data ko frontend format me map kar rahe hain
       const formattedBookings = response.data.map((b: any) => ({
         ...b,
         id: b._id,
         tableId: b.table?._id || b.table,
-        tableNumber: b.table?.number || "N/A", // Agar populate nahi hua toh N/A
-        advancePercent: 50, // Dummy value, backend me add karni hogi
+        tableNumber: b.table?.number || "N/A",
+        advancePercent: 50,
         transactionId: b.transactionId || `TXN-BK-${b._id.slice(-6)}`,
         refundStatus: b.paymentStatus === "refunded" ? "processed" : "none",
       }));
@@ -111,7 +113,7 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
     }
   },
 
-  // Table Add (Admin)
+  // ================= TABLE MANAGEMENT =================
   addTable: async (table) => {
     try {
       const response = await axios.post(`${API_URL}/bookings/tables`, table);
@@ -122,12 +124,33 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
     }
   },
 
-  // 👇 Naya Booking Create karo
+  updateTable: (id, updates) => {
+    set({
+      tables: get().tables.map((t) =>
+        t.id === id ? { ...t, ...updates } : t
+      ),
+    });
+  },
+
+  deleteTable: (id) => {
+    set({ tables: get().tables.filter((t) => t.id !== id) });
+  },
+
+  toggleTableActive: (id) => {
+    set({
+      tables: get().tables.map((t) =>
+        t.id === id ? { ...t, isActive: !t.isActive } : t
+      ),
+    });
+  },
+
+  resetToDefault: () => set({ tables: [], bookings: [] }),
+
+  // ================= BOOKING MANAGEMENT =================
   addBooking: async (bookingData) => {
     try {
       const response = await axios.post(`${API_URL}/bookings`, bookingData);
       const b = response.data;
-      
       const newBooking: Booking = {
         ...b,
         id: b._id,
@@ -135,7 +158,6 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
         tableNumber: bookingData.tableNumber || "N/A",
         advancePercent: bookingData.advancePercent,
       };
-
       set({ bookings: [newBooking, ...get().bookings] });
       return newBooking;
     } catch (error) {
@@ -144,12 +166,10 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
     }
   },
 
-  // 👇 Status Update karo
   updateBookingStatus: async (id, status) => {
     try {
       const response = await axios.put(`${API_URL}/bookings/${id}/status`, { status });
       const updated = response.data;
-      
       set({
         bookings: get().bookings.map((b) =>
           b.id === id ? { ...b, status: updated.status } : b
@@ -164,7 +184,6 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
     await get().updateBookingStatus(id, "cancelled");
   },
 
-  // 👇 Reschedule (Backend me route nahi hai abhi, isliye local state update)
   updateBookingDateTime: (id, date, time) => {
     set({
       bookings: get().bookings.map((b) =>
@@ -175,7 +194,7 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
 
   getBookingById: (id) => get().bookings.find((b) => b.id === id),
 
-  // ============ AVAILABILITY ============
+  // ================= AVAILABILITY =================
   isTableAvailable: (tableId, date, time) => {
     const { bookings } = get();
     const conflict = bookings.find(
@@ -188,10 +207,10 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
     return !conflict;
   },
 
-   getAvailableTables: (date, time, guests) => {
+  getAvailableTables: (date, time, guests) => {
     const tables = get().tables;
     return tables.filter(
-      (t: Table) => // 👈 Yahan 'Table' type define kar diya hai
+      (t: Table) =>
         t.isActive &&
         t.capacity >= guests &&
         get().isTableAvailable(t.id, date, time)
