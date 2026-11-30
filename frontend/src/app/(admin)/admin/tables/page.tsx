@@ -56,10 +56,8 @@ export default function AdminTablesPage() {
   });
 
   useEffect(() => {
-    useBookingStore.persist.rehydrate();
-    useSettingsStore.persist.rehydrate();
-    setMounted(true);
-  }, []);
+  setMounted(true);
+}, []);
 
   useEffect(() => {
     if (editing) {
