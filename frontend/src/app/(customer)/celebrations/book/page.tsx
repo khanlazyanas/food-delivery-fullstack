@@ -50,9 +50,6 @@ function BookingFormContent() {
   const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
 
   useEffect(() => {
-    useCelebrationStore.persist.rehydrate();
-    useSettingsStore.persist.rehydrate();
-    useAuthStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
@@ -107,7 +104,8 @@ function BookingFormContent() {
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
 
-    const booking = addBooking({
+    // 👇 Await add kiya gaya hai
+    const booking = await addBooking({
       occasion,
       celebrantName: celebrantName.trim(),
       celebrantPhoto: celebrantPhoto.trim() || undefined,
@@ -131,8 +129,14 @@ function BookingFormContent() {
     });
 
     setIsProcessing(false);
-    toast.success("Celebration Booked! 🎉");
-    router.push(`/celebration-success/${booking.id}`);
+
+    // 👇 Success check lagaya gaya hai
+    if (booking) {
+      toast.success("Celebration Booked! 🎉");
+      router.push(`/celebration-success/${booking.id}`);
+    } else {
+      toast.error("Booking failed. Please try again.");
+    }
   };
 
   return (
