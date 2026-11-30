@@ -37,7 +37,7 @@ export default function CelebrationSuccessPage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    useCelebrationStore.persist.rehydrate();
+    
     setMounted(true);
   }, []);
 
