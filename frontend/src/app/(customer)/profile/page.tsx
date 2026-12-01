@@ -49,7 +49,6 @@ export default function ProfilePage() {
   useEffect(() => {
     useAuthStore.persist.rehydrate();
     useAddressStore.persist.rehydrate();
-    useOrderStore.persist.rehydrate();
     setMounted(true);
   }, []);
 

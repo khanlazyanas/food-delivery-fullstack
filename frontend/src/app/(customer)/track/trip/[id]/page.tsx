@@ -31,7 +31,6 @@ export default function TripTrackingPage({
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    useTripStore.persist.rehydrate();
     setMounted(true);
   }, []);
 

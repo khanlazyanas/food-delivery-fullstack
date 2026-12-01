@@ -22,7 +22,6 @@ export default function SearchClient() {
   const [sortBy, setSortBy] = useState<SortOption>("relevance");
 
   useEffect(() => {
-    useMenuStore.persist.rehydrate();
     setMounted(true);
   }, []);
 

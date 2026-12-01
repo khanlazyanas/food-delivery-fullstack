@@ -35,7 +35,6 @@ export default function WishingCardPage({
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    useCelebrationStore.persist.rehydrate();
     setMounted(true);
   }, []);
 

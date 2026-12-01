@@ -29,7 +29,6 @@ export default function OrderTrackingPage({
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    useOrderStore.persist.rehydrate();
     setMounted(true);
   }, []);
 

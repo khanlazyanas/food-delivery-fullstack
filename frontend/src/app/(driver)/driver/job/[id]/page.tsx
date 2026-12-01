@@ -39,8 +39,7 @@ export default function DriverJobDetailsPage({
   const updateTripStatus = useTripStore((state) => state.updateTripStatus);
 
   useEffect(() => {
-    useOrderStore.persist.rehydrate();
-    useTripStore.persist.rehydrate();
+   
     setMounted(true);
   }, []);
 
