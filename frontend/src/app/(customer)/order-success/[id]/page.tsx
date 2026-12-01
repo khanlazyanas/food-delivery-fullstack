@@ -37,7 +37,6 @@ export default function OrderSuccessPage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    useOrderStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
