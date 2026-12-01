@@ -27,7 +27,7 @@ export default function MyTicketsPage() {
   const [activeTab, setActiveTab] = useState<Tab>("upcoming");
 
   useEffect(() => {
-    fetchTickets(); // 👈 Backend se data fetch karo
+    fetchTickets(); 
     setMounted(true);
   }, [fetchTickets]);
 

@@ -36,7 +36,6 @@ export default function TicketDetailPage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    useEventStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
