@@ -41,7 +41,6 @@ export default function TripDetailPage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    useTripStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
