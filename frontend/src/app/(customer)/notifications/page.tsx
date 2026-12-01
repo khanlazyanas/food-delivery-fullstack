@@ -59,12 +59,7 @@ export default function NotificationsPage() {
 
   // 1. Sirf ek baar rehydrate karo
   useEffect(() => {
-    useOrderStore.persist.rehydrate();
-    useBookingStore.persist.rehydrate();
-    useTripStore.persist.rehydrate();
-    useEventStore.persist.rehydrate();
-    useCelebrationStore.persist.rehydrate();
-    useOfferStore.persist.rehydrate();
+    
     setMounted(true);
   }, []);
 
