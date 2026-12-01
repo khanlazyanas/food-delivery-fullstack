@@ -35,8 +35,6 @@ export default function DriverDashboardPage() {
       return;
     }
     
-    useOrderStore.persist.rehydrate();
-    useTripStore.persist.rehydrate();
     setMounted(true);
   }, [router]);
 
