@@ -56,8 +56,7 @@ export default function EventDetailPage({
   const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
-    useSettingsStore.persist.rehydrate();
-    useAuthStore.persist.rehydrate();
+    
     fetchEvents();
     fetchTickets();
     setMounted(true);

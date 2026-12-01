@@ -57,8 +57,8 @@ export default function TableBookingPage() {
   const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
 
   useEffect(() => {
-  useSettingsStore.persist.rehydrate();
-  useAuthStore.persist.rehydrate();
+  // useSettingsStore.persist.rehydrate();
+  // useAuthStore.persist.rehydrate();
   fetchTables(); 
   setMounted(true);
 }, [fetchTables]);

@@ -35,7 +35,7 @@ export default function BookingConfirmationPage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    useBookingStore.persist.rehydrate();
+    
     setMounted(true);
   }, []);
 

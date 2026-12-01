@@ -69,9 +69,7 @@ export default function CheckoutPage() {
   });
 
   useEffect(() => {
-    useAuthStore.persist.rehydrate();
-    useAddressStore.persist.rehydrate();
-    useSettingsStore.persist.rehydrate();
+    
     setMounted(true);
   }, []);
 

@@ -49,7 +49,7 @@ export default function PickDropPage() {
   const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
 
   useEffect(() => {
-    useAuthStore.persist.rehydrate();
+    // useAuthStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
