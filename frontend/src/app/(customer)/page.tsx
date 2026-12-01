@@ -38,7 +38,6 @@ export default function Home() {
   useEffect(() => {
     useMenuStore.persist.rehydrate();
     useMenuStore.getState().syncWithDefaults();
-    useEventStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
