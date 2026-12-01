@@ -23,7 +23,6 @@ export default function EventsPage() {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    useEventStore.persist.rehydrate();
     setMounted(true);
   }, []);
 
