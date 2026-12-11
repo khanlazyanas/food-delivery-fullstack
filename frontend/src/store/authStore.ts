@@ -9,6 +9,9 @@ export type User = {
   name: string;
   phone: string;
   email?: string;
+  avatar?: string;         
+  dateOfBirth?: string;   
+  gender?: "male" | "female" | "other"; 
   role?: string;
   createdAt?: string;
   updatedAt?: string;
