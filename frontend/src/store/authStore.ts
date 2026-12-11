@@ -9,20 +9,18 @@ export type User = {
   name: string;
   phone: string;
   email?: string;
-  avatar?: string;
-  dateOfBirth?: string;
-  gender?: "male" | "female" | "other";
-  role?: string; // 👈 NAYA
+  role?: string;
   createdAt?: string;
   updatedAt?: string;
 };
 
 type AuthStore = {
   user: User | null;
-  token: string | null; // 👈 NAYA
+  token: string | null;
   isLoggedIn: boolean;
-  isLoading: boolean; // 👈 NAYA
-  login: (name: string, phone: string) => Promise<boolean>;
+  isLoading: boolean;
+  sendOtp: (phone: string) => Promise<boolean>;
+  verifyOtp: (phone: string, otp: string, name?: string, email?: string) => Promise<boolean>;
   logout: () => void;
   updateUser: (updates: Partial<User>) => void;
   updateProfile: (updates: Partial<User>) => void;
@@ -36,32 +34,37 @@ export const useAuthStore = create<AuthStore>()(
       isLoggedIn: false,
       isLoading: false,
 
-      // 👇 Backend API se Login/Signup
-      login: async (name, phone) => {
+      sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          const response = await axios.post(`${API_URL}/auth/login`, {
-            name,
-            phone,
+          await axios.post(`${API_URL}/auth/send-otp`, { phone });
+          set({ isLoading: false });
+          return true;
+        } catch (error: any) {
+          console.error("Send OTP failed:", error);
+          set({ isLoading: false });
+          return false;
+        }
+      },
+
+      verifyOtp: async (phone, otp, name, email) => {
+        set({ isLoading: true });
+        try {
+          const response = await axios.post(`${API_URL}/auth/verify-otp`, {
+            phone, otp, name, email,
           });
 
-          const { _id, name: resName, phone: resPhone, role, token } = response.data;
+          const { _id, name: resName, phone: resPhone, email: resEmail, role, token } = response.data;
 
           set({
-            user: {
-              id: _id,
-              name: resName,
-              phone: resPhone,
-              role: role,
-              updatedAt: new Date().toISOString(),
-            },
+            user: { id: _id, name: resName, phone: resPhone, email: resEmail, role, updatedAt: new Date().toISOString() },
             token,
             isLoggedIn: true,
             isLoading: false,
           });
           return true;
-        } catch (error) {
-          console.error("Login failed:", error);
+        } catch (error: any) {
+          console.error("Verify OTP failed:", error);
           set({ isLoading: false });
           return false;
         }
@@ -72,34 +75,19 @@ export const useAuthStore = create<AuthStore>()(
       updateUser: (updates) => {
         const currentUser = get().user;
         if (!currentUser) return;
-        set({
-          user: {
-            ...currentUser,
-            ...updates,
-            updatedAt: new Date().toISOString(),
-          },
-        });
+        set({ user: { ...currentUser, ...updates, updatedAt: new Date().toISOString() } });
       },
 
       updateProfile: (updates) => {
         const currentUser = get().user;
         if (!currentUser) return;
-        set({
-          user: {
-            ...currentUser,
-            ...updates,
-            updatedAt: new Date().toISOString(),
-          },
-        });
+        set({ user: { ...currentUser, ...updates, updatedAt: new Date().toISOString() } });
       },
     }),
     {
       name: "foodiehub-auth",
-      version: 3, // 👈 Version bump kiya backend integration ke liye
+      version: 4,
       skipHydration: true,
-      migrate: (persistedState: unknown) => {
-        return persistedState as AuthStore;
-      },
     }
   )
 );

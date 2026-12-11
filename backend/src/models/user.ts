@@ -6,6 +6,8 @@ export interface IUser extends Document {
   email?: string;
   role: 'customer' | 'admin' | 'driver';
   address?: string;
+  otp?: string;
+  otpExpires?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -21,6 +23,8 @@ const userSchema: Schema = new Schema(
       default: 'customer' 
     },
     address: { type: String },
+    otp: { type: String },
+    otpExpires: { type: Date },
   },
   { timestamps: true }
 );
