@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import User from '../models/user';
+import User from '../models/user'; 
 import axios from "axios";
 
 // Token generate karne ka function
@@ -38,7 +38,7 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
     user.otpExpires = new Date(Date.now() + 5 * 60 * 1000); 
     await user.save();
 
-    // 👇 REAL SMS SENDING LOGIC (Fast2SMS)
+    // 👇 REAL SMS SENDING LOGIC (Fast2SMS Quick Route)
     const apiKey = process.env.FAST2SMS_API_KEY;
     
     if (apiKey) {
@@ -46,8 +46,8 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
         await axios.get(`https://www.fast2sms.com/dev/bulkV2`, {
           params: {
             authorization: apiKey,
-            route: 'otp',
-            variables_values: otp,
+            route: 'q', // 👈 Quick SMS Route (DLT Not Required)
+            message: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`, // 👈 Message body
             numbers: phone,
           }
         });
