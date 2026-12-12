@@ -9,9 +9,9 @@ export type User = {
   name: string;
   phone: string;
   email?: string;
-  avatar?: string;         
-  dateOfBirth?: string;   
-  gender?: "male" | "female" | "other"; 
+  avatar?: string;
+  dateOfBirth?: string;
+  gender?: "male" | "female" | "other";
   role?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -41,12 +41,12 @@ export const useAuthStore = create<AuthStore>()(
         set({ isLoading: true });
         try {
           await axios.post(`${API_URL}/auth/send-otp`, { phone });
-          set({ isLoading: false });
           return true;
         } catch (error: any) {
           console.error("Send OTP failed:", error);
-          set({ isLoading: false });
           return false;
+        } finally {
+          set({ isLoading: false }); // 👈 Promise resolve ho ya reject, ye hamesha chalega
         }
       },
 
@@ -63,13 +63,13 @@ export const useAuthStore = create<AuthStore>()(
             user: { id: _id, name: resName, phone: resPhone, email: resEmail, role, updatedAt: new Date().toISOString() },
             token,
             isLoggedIn: true,
-            isLoading: false,
           });
           return true;
         } catch (error: any) {
           console.error("Verify OTP failed:", error);
-          set({ isLoading: false });
           return false;
+        } finally {
+          set({ isLoading: false }); // 👈 Hamesha reset hoga
         }
       },
 
@@ -91,6 +91,12 @@ export const useAuthStore = create<AuthStore>()(
       name: "foodiehub-auth",
       version: 4,
       skipHydration: true,
+      // 👇 Ye line sabse important hai
+      partialize: (state) => ({
+        user: state.user,
+        token: state.token,
+        isLoggedIn: state.isLoggedIn,
+      }),
     }
   )
 );

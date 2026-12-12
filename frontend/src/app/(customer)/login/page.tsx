@@ -36,6 +36,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     useAuthStore.persist.rehydrate();
+    useAuthStore.setState({ isLoading: false });
     setMounted(true);
   }, []);
 
