@@ -41,7 +41,7 @@ export const useAuthStore = create<AuthStore>()(
         set({ isLoading: true });
         try {
           // 👇 Config object ko clearly separate kiya hai
-          const config = { timeout: 60000 };
+          const config = { timeout: 120000 };
           await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
           return true;
         } catch (error: any) {
@@ -55,7 +55,7 @@ export const useAuthStore = create<AuthStore>()(
       verifyOtp: async (phone, otp, name, email) => {
         set({ isLoading: true });
         try {
-          const config = { timeout: 60000 };
+          const config = { timeout: 120000 };
           const payload = { phone, otp, name, email };
           
           const response = await axios.post(`${API_URL}/auth/verify-otp`, payload, config);
