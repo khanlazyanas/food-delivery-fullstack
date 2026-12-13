@@ -40,36 +40,46 @@ export const useAuthStore = create<AuthStore>()(
       sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          await axios.post(`${API_URL}/auth/send-otp`, { phone });
+          // 👇 Config object ko clearly separate kiya hai
+          const config = { timeout: 60000 };
+          await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
           return true;
         } catch (error: any) {
-          console.error("Send OTP failed:", error);
+          console.error("Send OTP failed:", error?.response?.data || error.message);
           return false;
         } finally {
-          set({ isLoading: false }); // 👈 Promise resolve ho ya reject, ye hamesha chalega
+          set({ isLoading: false });
         }
       },
 
       verifyOtp: async (phone, otp, name, email) => {
         set({ isLoading: true });
         try {
-          const response = await axios.post(`${API_URL}/auth/verify-otp`, {
-            phone, otp, name, email,
-          });
+          const config = { timeout: 60000 };
+          const payload = { phone, otp, name, email };
+          
+          const response = await axios.post(`${API_URL}/auth/verify-otp`, payload, config);
 
           const { _id, name: resName, phone: resPhone, email: resEmail, role, token } = response.data;
 
           set({
-            user: { id: _id, name: resName, phone: resPhone, email: resEmail, role, updatedAt: new Date().toISOString() },
+            user: { 
+              id: _id, 
+              name: resName, 
+              phone: resPhone, 
+              email: resEmail, 
+              role, 
+              updatedAt: new Date().toISOString() 
+            },
             token,
             isLoggedIn: true,
           });
           return true;
         } catch (error: any) {
-          console.error("Verify OTP failed:", error);
+          console.error("Verify OTP failed:", error?.response?.data || error.message);
           return false;
         } finally {
-          set({ isLoading: false }); // 👈 Hamesha reset hoga
+          set({ isLoading: false });
         }
       },
 
@@ -91,7 +101,6 @@ export const useAuthStore = create<AuthStore>()(
       name: "foodiehub-auth",
       version: 4,
       skipHydration: true,
-      // 👇 Ye line sabse important hai
       partialize: (state) => ({
         user: state.user,
         token: state.token,
