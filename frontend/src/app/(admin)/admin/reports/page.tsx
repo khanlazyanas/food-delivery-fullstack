@@ -16,8 +16,17 @@ import {
   Download,
 } from "lucide-react";
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
 } from "recharts";
 import { useOrderStore } from "@/store/orderStore";
 import { useBookingStore } from "@/store/bookingStore";
@@ -66,13 +75,15 @@ export default function AdminReportsPage() {
     let codCount = 0;
     const uniqueCustomers = new Set<string>();
 
-    // 👇 Year-safe date bucket (key = YYYY-MM-DD, label = "14 Dec")
-    const dateMap: Record<string, { key: string; date: string; revenue: number; orders: number }> = {};
+    // Year-safe date buckets (key = YYYY-MM-DD)
+    const dateMap: Record<
+      string,
+      { key: string; date: string; revenue: number; orders: number }
+    > = {};
 
-    const addToDateMap = (createdAt: string | Date, amount: number, isCancelled: boolean) => {
-      const dt = new Date(createdAt);
-      if (isNaN(dt.getTime())) return;
-      const key = dt.toISOString().split("T")[0]; // YYYY-MM-DD
+    const ensureBucket = (dt: Date) => {
+      if (isNaN(dt.getTime())) return null;
+      const key = dt.toISOString().split("T")[0];
       if (!dateMap[key]) {
         dateMap[key] = {
           key,
@@ -81,10 +92,10 @@ export default function AdminReportsPage() {
           orders: 0,
         };
       }
-      if (!isCancelled) dateMap[key].revenue += amount;
-      dateMap[key].orders += 1;
+      return dateMap[key];
     };
 
+    // ================= ORDERS =================
     orders.forEach((o) => {
       if (o.status !== "cancelled") {
         totalRevenue += o.total;
@@ -94,9 +105,15 @@ export default function AdminReportsPage() {
         else codCount++;
       }
       uniqueCustomers.add(o.customer.phone);
-      addToDateMap(o.createdAt, o.total, o.status === "cancelled");
+
+      const bkt = ensureBucket(new Date(o.createdAt));
+      if (bkt) {
+        if (o.status !== "cancelled") bkt.revenue += o.total;
+        bkt.orders += 1;
+      }
     });
 
+    // ================= TABLE BOOKINGS =================
     bookings.forEach((b) => {
       if (b.status !== "cancelled") {
         totalRevenue += b.advancePaid;
@@ -106,19 +123,31 @@ export default function AdminReportsPage() {
         else codCount++;
       }
       uniqueCustomers.add(b.customer.phone);
+
+      if (b.status !== "cancelled") {
+        const bkt = ensureBucket(new Date(b.createdAt));
+        if (bkt) bkt.revenue += b.advancePaid;
+      }
     });
 
+    // ================= EVENT TICKETS =================
     tickets.forEach((t) => {
       if (t.status !== "cancelled") {
         totalRevenue += t.advancePaid;
-        if (t.paymentStatus === "pending") totalPending += (t.totalPrice - t.advancePaid);
+        if (t.paymentStatus === "pending") totalPending += t.totalPrice - t.advancePaid;
         if (t.paymentStatus === "refunded") totalRefunded += t.advancePaid;
         if (t.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
       uniqueCustomers.add(t.customer.phone);
+
+      if (t.status !== "cancelled") {
+        const bkt = ensureBucket(new Date(t.createdAt));
+        if (bkt) bkt.revenue += t.advancePaid;
+      }
     });
 
+    // ================= TRIPS =================
     trips.forEach((t) => {
       if (t.status !== "cancelled") {
         totalRevenue += t.serviceCharges;
@@ -128,23 +157,35 @@ export default function AdminReportsPage() {
         else codCount++;
       }
       uniqueCustomers.add(t.customer.phone);
+
+      if (t.status !== "cancelled") {
+        const bkt = ensureBucket(new Date(t.createdAt));
+        if (bkt) bkt.revenue += t.serviceCharges;
+      }
     });
 
+    // ================= CELEBRATIONS =================
     celebrations.forEach((c) => {
       if (c.status !== "cancelled") {
         totalRevenue += c.advancePaid;
-        if (c.paymentStatus === "pending") totalPending += (c.totalPrice - c.advancePaid);
+        if (c.paymentStatus === "pending") totalPending += c.totalPrice - c.advancePaid;
         if (c.paymentStatus === "refunded") totalRefunded += c.advancePaid;
         if (c.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
       uniqueCustomers.add(c.customer.phone);
+
+      if (c.status !== "cancelled") {
+        const bkt = ensureBucket(new Date(c.createdAt));
+        if (bkt) bkt.revenue += c.advancePaid;
+      }
     });
 
     const revenueChartData = Object.values(dateMap).sort((a, b) =>
       a.key.localeCompare(b.key)
     );
 
+    // ================= TOP ITEMS =================
     const itemMap: Record<string, { name: string; qty: number; revenue: number }> = {};
     orders.forEach((o) => {
       if (o.status !== "cancelled") {
@@ -155,9 +196,15 @@ export default function AdminReportsPage() {
         });
       }
     });
-    const topItems = Object.values(itemMap).sort((a, b) => b.qty - a.qty).slice(0, 5);
+    const topItems = Object.values(itemMap)
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5);
 
-    const customerMap: Record<string, { name: string; phone: string; spend: number; orders: number }> = {};
+    // ================= TOP CUSTOMERS =================
+    const customerMap: Record<
+      string,
+      { name: string; phone: string; spend: number; orders: number }
+    > = {};
     orders.forEach((o) => {
       if (!customerMap[o.customer.phone]) {
         customerMap[o.customer.phone] = {
@@ -170,33 +217,55 @@ export default function AdminReportsPage() {
       customerMap[o.customer.phone].spend += o.total;
       customerMap[o.customer.phone].orders += 1;
     });
-    const topCustomers = Object.values(customerMap).sort((a, b) => b.spend - a.spend).slice(0, 5);
+    const topCustomers = Object.values(customerMap)
+      .sort((a, b) => b.spend - a.spend)
+      .slice(0, 5);
 
     return {
-      sales: { totalRevenue, totalPending, totalRefunded, onlineCount, codCount, revenueChartData },
+      sales: {
+        totalRevenue,
+        totalPending,
+        totalRefunded,
+        onlineCount,
+        codCount,
+        revenueChartData,
+      },
       orders: { total: orders.length, topItems },
       bookings: {
         tables: bookings.length,
         celebrations: celebrations.length,
         revenue:
-          bookings.reduce((s, b) => s + (b.status !== "cancelled" ? b.advancePaid : 0), 0) +
-          celebrations.reduce((s, c) => s + (c.status !== "cancelled" ? c.advancePaid : 0), 0),
+          bookings.reduce(
+            (s, b) => s + (b.status !== "cancelled" ? b.advancePaid : 0),
+            0
+          ) +
+          celebrations.reduce(
+            (s, c) => s + (c.status !== "cancelled" ? c.advancePaid : 0),
+            0
+          ),
       },
       events: {
         tickets: tickets.length,
-        revenue: tickets.reduce((s, t) => s + (t.status !== "cancelled" ? t.advancePaid : 0), 0),
+        revenue: tickets.reduce(
+          (s, t) => s + (t.status !== "cancelled" ? t.advancePaid : 0),
+          0
+        ),
       },
       delivery: {
         trips: trips.length,
-        revenue: trips.reduce((s, t) => s + (t.status !== "cancelled" ? t.serviceCharges : 0), 0),
+        revenue: trips.reduce(
+          (s, t) => s + (t.status !== "cancelled" ? t.serviceCharges : 0),
+          0
+        ),
       },
       customers: { unique: uniqueCustomers.size, topCustomers },
     };
   }, [mounted, orders, bookings, tickets, trips, celebrations]);
 
-  if (!mounted || !data) return <div className="text-slate-500 p-4">Loading reports...</div>;
+  if (!mounted || !data)
+    return <div className="text-slate-500 p-4">Loading reports...</div>;
 
-  // 👇 Working CSV Export
+  // ================= CSV EXPORT =================
   const handleExportCsv = () => {
     let headers: string[] = [];
     let rows: (string | number)[][] = [];
@@ -212,7 +281,12 @@ export default function AdminReportsPage() {
       filename = "top-items-report.csv";
     } else if (activeTab === "customers") {
       headers = ["Name", "Phone", "Total Spend", "Orders"];
-      rows = data.customers.topCustomers.map((c) => [c.name, c.phone, c.spend, c.orders]);
+      rows = data.customers.topCustomers.map((c) => [
+        c.name,
+        c.phone,
+        c.spend,
+        c.orders,
+      ]);
       filename = "top-customers-report.csv";
     } else if (activeTab === "bookings") {
       headers = ["Metric", "Value"];
@@ -265,9 +339,15 @@ export default function AdminReportsPage() {
     <div className="max-w-7xl mx-auto pb-10">
       <div className="mb-6 md:mb-8 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-orange-600">Analytics</span>
-          <h1 className="text-2xl md:text-4xl font-black text-slate-900 tracking-tight mt-1 md:mt-2">Reports & Insights</h1>
-          <p className="text-sm md:text-base text-slate-500 mt-1">Track performance across all modules</p>
+          <span className="text-xs font-bold uppercase tracking-widest text-orange-600">
+            Analytics
+          </span>
+          <h1 className="text-2xl md:text-4xl font-black text-slate-900 tracking-tight mt-1 md:mt-2">
+            Reports & Insights
+          </h1>
+          <p className="text-sm md:text-base text-slate-500 mt-1">
+            Track performance across all modules
+          </p>
         </div>
         <button
           onClick={handleExportCsv}
@@ -301,15 +381,37 @@ export default function AdminReportsPage() {
       {activeTab === "sales" && (
         <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            <KpiCard icon={IndianRupee} label="Collected" value={`₹${data.sales.totalRevenue.toLocaleString("en-IN")}`} color="green" />
-            <KpiCard icon={TrendingUp} label="Pending COD" value={`₹${data.sales.totalPending.toLocaleString("en-IN")}`} color="orange" />
-            <KpiCard icon={RotateCcw} label="Refunded" value={`₹${data.sales.totalRefunded.toLocaleString("en-IN")}`} color="red" />
-            <KpiCard icon={CreditCard} label="Online Txns" value={`${data.sales.onlineCount}`} color="blue" />
+            <KpiCard
+              icon={IndianRupee}
+              label="Collected"
+              value={`₹${data.sales.totalRevenue.toLocaleString("en-IN")}`}
+              color="green"
+            />
+            <KpiCard
+              icon={TrendingUp}
+              label="Pending COD"
+              value={`₹${data.sales.totalPending.toLocaleString("en-IN")}`}
+              color="orange"
+            />
+            <KpiCard
+              icon={RotateCcw}
+              label="Refunded"
+              value={`₹${data.sales.totalRefunded.toLocaleString("en-IN")}`}
+              color="red"
+            />
+            <KpiCard
+              icon={CreditCard}
+              label="Online Txns"
+              value={`${data.sales.onlineCount}`}
+              color="blue"
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
             <div className="lg:col-span-2 bg-white rounded-3xl p-4 md:p-6 border border-slate-100 shadow-sm">
-              <h2 className="text-base md:text-lg font-black text-slate-900 mb-4 md:mb-6">Revenue Trend</h2>
+              <h2 className="text-base md:text-lg font-black text-slate-900 mb-4 md:mb-6">
+                Revenue Trend
+              </h2>
               <div className="h-64 md:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={data.sales.revenueChartData}>
@@ -320,17 +422,44 @@ export default function AdminReportsPage() {
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${v}`} width={45} />
-                    <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)", fontSize: "12px" }} />
-                    <Area type="monotone" dataKey="revenue" stroke="#FF6B00" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                    <XAxis
+                      dataKey="date"
+                      tick={{ fontSize: 10, fill: "#94a3b8" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: "#94a3b8" }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => `₹${v}`}
+                      width={45}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "none",
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke="#FF6B00"
+                      strokeWidth={3}
+                      fillOpacity={1}
+                      fill="url(#colorRev)"
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
             <div className="bg-white rounded-3xl p-4 md:p-6 border border-slate-100 shadow-sm">
-              <h2 className="text-base md:text-lg font-black text-slate-900 mb-4 md:mb-6">Payment Methods</h2>
+              <h2 className="text-base md:text-lg font-black text-slate-900 mb-4 md:mb-6">
+                Payment Methods
+              </h2>
               <div className="h-56 md:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -348,7 +477,12 @@ export default function AdminReportsPage() {
                       <Cell fill="#3D1C00" />
                     </Pie>
                     <Tooltip contentStyle={{ fontSize: "12px", borderRadius: "8px" }} />
-                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
+                    <Legend
+                      verticalAlign="bottom"
+                      height={36}
+                      iconType="circle"
+                      wrapperStyle={{ fontSize: "11px" }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -361,7 +495,12 @@ export default function AdminReportsPage() {
       {activeTab === "orders" && (
         <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            <KpiCard icon={ShoppingBag} label="Total Orders" value={data.orders.total} color="orange" />
+            <KpiCard
+              icon={ShoppingBag}
+              label="Total Orders"
+              value={data.orders.total}
+              color="orange"
+            />
           </div>
 
           <div className="bg-white rounded-3xl p-4 md:p-6 border border-slate-100 shadow-sm">
@@ -370,14 +509,21 @@ export default function AdminReportsPage() {
             </h2>
             <div className="space-y-3 md:space-y-4">
               {data.orders.topItems.map((item, i) => (
-                <div key={item.name} className="flex items-center justify-between p-3 md:p-4 bg-slate-50 rounded-2xl border border-slate-100 gap-2">
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between p-3 md:p-4 bg-slate-50 rounded-2xl border border-slate-100 gap-2"
+                >
                   <div className="flex items-center gap-3 md:gap-4 min-w-0">
                     <div className="w-7 h-7 md:w-8 md:h-8 bg-orange-100 text-[#FF6B00] rounded-full flex items-center justify-center font-bold text-xs md:text-sm flex-shrink-0">
                       #{i + 1}
                     </div>
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-900 text-sm md:text-base truncate">{item.name}</div>
-                      <div className="text-[10px] md:text-xs text-slate-500">{item.qty} orders</div>
+                      <div className="font-bold text-slate-900 text-sm md:text-base truncate">
+                        {item.name}
+                      </div>
+                      <div className="text-[10px] md:text-xs text-slate-500">
+                        {item.qty} orders
+                      </div>
                     </div>
                   </div>
                   <div className="font-black text-slate-900 text-sm md:text-base flex-shrink-0">
@@ -385,7 +531,9 @@ export default function AdminReportsPage() {
                   </div>
                 </div>
               ))}
-              {data.orders.topItems.length === 0 && <div className="text-slate-500 text-sm py-4">No orders yet.</div>}
+              {data.orders.topItems.length === 0 && (
+                <div className="text-slate-500 text-sm py-4">No orders yet.</div>
+              )}
             </div>
           </div>
         </div>
@@ -395,10 +543,25 @@ export default function AdminReportsPage() {
       {activeTab === "bookings" && (
         <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-            <KpiCard icon={CalendarDays} label="Table Bookings" value={data.bookings.tables} color="blue" />
-            <KpiCard icon={Ticket} label="Celebrations" value={data.bookings.celebrations} color="pink" />
+            <KpiCard
+              icon={CalendarDays}
+              label="Table Bookings"
+              value={data.bookings.tables}
+              color="blue"
+            />
+            <KpiCard
+              icon={Ticket}
+              label="Celebrations"
+              value={data.bookings.celebrations}
+              color="pink"
+            />
             <div className="col-span-2 md:col-span-1">
-              <KpiCard icon={IndianRupee} label="Total Revenue" value={`₹${data.bookings.revenue.toLocaleString("en-IN")}`} color="green" />
+              <KpiCard
+                icon={IndianRupee}
+                label="Total Revenue"
+                value={`₹${data.bookings.revenue.toLocaleString("en-IN")}`}
+                color="green"
+              />
             </div>
           </div>
         </div>
@@ -408,8 +571,18 @@ export default function AdminReportsPage() {
       {activeTab === "events" && (
         <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="grid grid-cols-2 gap-3 md:gap-4">
-            <KpiCard icon={Ticket} label="Tickets Sold" value={data.events.tickets} color="purple" />
-            <KpiCard icon={IndianRupee} label="Ticket Revenue" value={`₹${data.events.revenue.toLocaleString("en-IN")}`} color="green" />
+            <KpiCard
+              icon={Ticket}
+              label="Tickets Sold"
+              value={data.events.tickets}
+              color="purple"
+            />
+            <KpiCard
+              icon={IndianRupee}
+              label="Ticket Revenue"
+              value={`₹${data.events.revenue.toLocaleString("en-IN")}`}
+              color="green"
+            />
           </div>
         </div>
       )}
@@ -418,8 +591,18 @@ export default function AdminReportsPage() {
       {activeTab === "delivery" && (
         <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="grid grid-cols-2 gap-3 md:gap-4">
-            <KpiCard icon={Truck} label="Total Trips" value={data.delivery.trips} color="orange" />
-            <KpiCard icon={IndianRupee} label="Trip Revenue" value={`₹${data.delivery.revenue.toLocaleString("en-IN")}`} color="green" />
+            <KpiCard
+              icon={Truck}
+              label="Total Trips"
+              value={data.delivery.trips}
+              color="orange"
+            />
+            <KpiCard
+              icon={IndianRupee}
+              label="Trip Revenue"
+              value={`₹${data.delivery.revenue.toLocaleString("en-IN")}`}
+              color="green"
+            />
           </div>
         </div>
       )}
@@ -428,7 +611,12 @@ export default function AdminReportsPage() {
       {activeTab === "customers" && (
         <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="grid grid-cols-2 gap-3 md:gap-4">
-            <KpiCard icon={Users} label="Unique Customers" value={data.customers.unique} color="purple" />
+            <KpiCard
+              icon={Users}
+              label="Unique Customers"
+              value={data.customers.unique}
+              color="purple"
+            />
           </div>
 
           <div className="bg-white rounded-3xl p-4 md:p-6 border border-slate-100 shadow-sm">
@@ -437,23 +625,38 @@ export default function AdminReportsPage() {
             </h2>
             <div className="space-y-2 md:space-y-3">
               {data.customers.topCustomers.map((c) => (
-                <div key={c.phone} className="flex items-center justify-between p-3 md:p-4 border-b border-slate-50 last:border-0 gap-2">
+                <div
+                  key={c.phone}
+                  className="flex items-center justify-between p-3 md:p-4 border-b border-slate-50 last:border-0 gap-2"
+                >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 md:w-10 md:h-10 bg-slate-100 rounded-full flex items-center justify-center font-bold text-slate-600 flex-shrink-0 text-sm md:text-base">
                       {c.name.charAt(0)}
                     </div>
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-900 text-sm md:text-base truncate">{c.name}</div>
-                      <div className="text-[10px] md:text-xs text-slate-500">{c.phone}</div>
+                      <div className="font-bold text-slate-900 text-sm md:text-base truncate">
+                        {c.name}
+                      </div>
+                      <div className="text-[10px] md:text-xs text-slate-500">
+                        {c.phone}
+                      </div>
                     </div>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <div className="font-black text-[#FF6B00] text-sm md:text-base">₹{c.spend.toLocaleString("en-IN")}</div>
-                    <div className="text-[9px] md:text-[10px] text-slate-500 uppercase tracking-wider">{c.orders} orders</div>
+                    <div className="font-black text-[#FF6B00] text-sm md:text-base">
+                      ₹{c.spend.toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[9px] md:text-[10px] text-slate-500 uppercase tracking-wider">
+                      {c.orders} orders
+                    </div>
                   </div>
                 </div>
               ))}
-              {data.customers.topCustomers.length === 0 && <div className="text-slate-500 text-sm py-4">No customer data yet.</div>}
+              {data.customers.topCustomers.length === 0 && (
+                <div className="text-slate-500 text-sm py-4">
+                  No customer data yet.
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -462,6 +665,7 @@ export default function AdminReportsPage() {
   );
 }
 
+// Reusable KPI Card
 function KpiCard({
   icon: Icon,
   label,
@@ -484,12 +688,18 @@ function KpiCard({
   return (
     <div className="bg-white rounded-2xl p-3 md:p-5 border border-slate-100 shadow-sm">
       <div className="flex items-center gap-1.5 md:gap-2 mb-1.5 md:mb-3">
-        <div className={`w-7 h-7 md:w-9 md:h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${colors[color]}`}>
+        <div
+          className={`w-7 h-7 md:w-9 md:h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${colors[color]}`}
+        >
           <Icon className="w-3.5 h-3.5 md:w-4 md:h-4" />
         </div>
-        <span className="text-[9px] md:text-[10px] font-bold uppercase tracking-widest text-slate-500 truncate">{label}</span>
+        <span className="text-[9px] md:text-[10px] font-bold uppercase tracking-widest text-slate-500 truncate">
+          {label}
+        </span>
       </div>
-      <div className="text-lg md:text-2xl font-black text-slate-900 truncate">{value}</div>
+      <div className="text-lg md:text-2xl font-black text-slate-900 truncate">
+        {value}
+      </div>
     </div>
   );
 }
