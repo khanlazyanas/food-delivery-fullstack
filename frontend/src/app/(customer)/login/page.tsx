@@ -9,12 +9,13 @@ import {
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 
-type Step = "details" | "otp" | "forgot-phone" | "forgot-otp" | "forgot-password" | "success";
+type Step = "details" | "otp" | "setup-name" | "forgot-phone" | "forgot-otp" | "forgot-password" | "success";
 
 export default function LoginPage() {
   const router = useRouter();
   const sendOtp = useAuthStore((state) => state.sendOtp);
   const verifyOtp = useAuthStore((state) => state.verifyOtp);
+  const updateProfile = useAuthStore((state) => state.updateProfile);
   const isLoading = useAuthStore((state) => state.isLoading);
 
   const [mounted, setMounted] = useState(false);
@@ -88,7 +89,7 @@ export default function LoginPage() {
     }
   };
 
-  // 👇 NAYA: default name detect + retry logic
+  // 👇 NAYA: isNewUser flag check → setup step
   const handleVerifyOtp = async () => {
     if (otpString.length !== 6) return toast.error("Please enter 6-digit OTP");
 
@@ -104,20 +105,29 @@ export default function LoginPage() {
       return;
     }
 
-    // Backend se default name aaya to retry profile update
     const currentUser = useAuthStore.getState().user;
-    const isDefaultName = currentUser?.name && /^User_\d+$/.test(currentUser.name);
+    const isDefault = currentUser?.name && /^User_\d+$/.test(currentUser.name);
 
-    if (isDefaultName && isSignup && name.trim()) {
-      // Backend ne name save nahi kiya — profile API se force update
-      try {
-        await useAuthStore.getState().updateProfile({ name: name.trim() });
-      } catch {
-        // ignore — local save ho gaya
-      }
+    if (isDefault) {
+      // 👇 NAYA user with default name → name prompt dikhao
+      setName("");
+      setStep("setup-name");
+      toast.success("Almost there! Tell us your name.");
+      return;
     }
 
     toast.success(isSignup ? "Account created!" : "Welcome back!");
+    router.refresh();
+    router.push("/");
+  };
+
+  // 👇 NAYA: setup step handler
+  const handleSetupName = async () => {
+    if (!name.trim()) return toast.error("Please enter your name");
+    if (name.trim().length < 2) return toast.error("Name too short");
+
+    await updateProfile({ name: name.trim() });
+    toast.success(`Welcome, ${name.trim()}!`);
     router.refresh();
     router.push("/");
   };
@@ -201,6 +211,7 @@ export default function LoginPage() {
             <span className="block text-xs font-bold tracking-[0.25em] uppercase text-[#FF6B00]">
               {step === "details" && (isSignup ? "Create Account" : "Welcome Back")}
               {step === "otp" && "Verification"}
+              {step === "setup-name" && "One Last Step"}
               {step === "forgot-phone" && "Password Recovery"}
               {step === "forgot-otp" && "Verify Identity"}
               {step === "forgot-password" && "Set New Password"}
@@ -209,6 +220,7 @@ export default function LoginPage() {
             <h2 className="text-4xl md:text-5xl font-black text-slate-900 tracking-tight mt-3 mb-3">
               {step === "details" && (isSignup ? "Sign Up" : "Login")}
               {step === "otp" && "Verify OTP"}
+              {step === "setup-name" && "Your Name"}
               {step === "forgot-phone" && "Forgot Password?"}
               {step === "forgot-otp" && "Enter OTP"}
               {step === "forgot-password" && "New Password"}
@@ -217,6 +229,7 @@ export default function LoginPage() {
             <p className="text-slate-500">
               {step === "details" && (isSignup ? "Create your account to start ordering" : "Login with your phone number to continue")}
               {step === "otp" && (<>We sent a 6-digit code to <span className="font-bold text-slate-900">+91 {phone}</span></>)}
+              {step === "setup-name" && "Almost done! What should we call you?"}
               {step === "forgot-phone" && "Enter your registered phone number to reset password"}
               {step === "forgot-otp" && (<>Enter OTP sent to <span className="font-bold text-slate-900">+91 {forgotPhone}</span></>)}
               {step === "forgot-password" && "Create a new password for your account"}
@@ -258,6 +271,30 @@ export default function LoginPage() {
                 <button onClick={() => { setStep("details"); resetOtp(); }} className="text-slate-500 hover:text-[#FF6B00] font-semibold transition-colors">← Change number</button>
                 <button onClick={handleSendOtp} className="text-[#FF6B00] font-semibold hover:underline">Resend OTP</button>
               </div>
+            </div>
+          )}
+
+          {/* 👇 NAYA: setup-name step */}
+          {step === "setup-name" && (
+            <div className="space-y-4">
+              <div className="relative">
+                <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Your Full Name *"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleSetupName()}
+                  className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:border-[#FF6B00] focus:ring-2 focus:ring-orange-100 outline-none transition-all"
+                />
+              </div>
+              <button
+                onClick={handleSetupName}
+                className="w-full flex items-center justify-center gap-2 bg-[#FF6B00] hover:bg-[#E56000] text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-orange-500/30"
+              >
+                Continue <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           )}
 
