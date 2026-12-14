@@ -26,7 +26,7 @@ type AuthStore = {
   verifyOtp: (phone: string, otp: string, name?: string, email?: string) => Promise<boolean>;
   logout: () => void;
   updateUser: (updates: Partial<User>) => void;
-  updateProfile: (updates: Partial<User>) => void;
+  updateProfile: (updates: Partial<User>) => Promise<void>;
 };
 
 export const useAuthStore = create<AuthStore>()(
@@ -40,7 +40,6 @@ export const useAuthStore = create<AuthStore>()(
       sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          // 👇 Config object ko clearly separate kiya hai
           const config = { timeout: 120000 };
           await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
           return true;
@@ -56,20 +55,22 @@ export const useAuthStore = create<AuthStore>()(
         set({ isLoading: true });
         try {
           const config = { timeout: 120000 };
-          const payload = { phone, otp, name, email };
-          
+          const payload: any = { phone, otp };
+          if (name && name.trim()) payload.name = name.trim();
+          if (email && email.trim()) payload.email = email.trim();
+
           const response = await axios.post(`${API_URL}/auth/verify-otp`, payload, config);
 
           const { _id, name: resName, phone: resPhone, email: resEmail, role, token } = response.data;
 
           set({
-            user: { 
-              id: _id, 
-              name: resName, 
-              phone: resPhone, 
-              email: resEmail, 
-              role, 
-              updatedAt: new Date().toISOString() 
+            user: {
+              id: _id,
+              name: resName || "",
+              phone: resPhone,
+              email: resEmail,
+              role,
+              updatedAt: new Date().toISOString(),
             },
             token,
             isLoggedIn: true,
@@ -91,10 +92,30 @@ export const useAuthStore = create<AuthStore>()(
         set({ user: { ...currentUser, ...updates, updatedAt: new Date().toISOString() } });
       },
 
-      updateProfile: (updates) => {
+      // 👇 NAYA: backend ko bhi call karta hai
+      updateProfile: async (updates) => {
         const currentUser = get().user;
+        const token = get().token;
         if (!currentUser) return;
-        set({ user: { ...currentUser, ...updates, updatedAt: new Date().toISOString() } });
+
+        // Optimistic local update (UI turant update)
+        const merged = { ...currentUser, ...updates, updatedAt: new Date().toISOString() };
+        set({ user: merged });
+
+        // Backend sync (non-blocking — fail ho to local rahega)
+        try {
+          const config = {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            timeout: 120000,
+          };
+          const response = await axios.put(`${API_URL}/auth/profile`, updates, config);
+          if (response.data) {
+            const data = response.data.user || response.data;
+            set({ user: { ...merged, ...data, updatedAt: new Date().toISOString() } });
+          }
+        } catch (error: any) {
+          console.warn("Profile sync failed (kept locally):", error?.response?.data || error.message);
+        }
       },
     }),
     {

@@ -15,7 +15,7 @@ import {
   X,
   ChevronDown,
   Bell,
-  UtensilsCrossed, // 👈 Naya Icon import kiya
+  UtensilsCrossed,
 } from "lucide-react";
 import { useCartStore } from "@/store/cartStore";
 import { useAuthStore } from "@/store/authStore";
@@ -48,14 +48,12 @@ export default function Navbar() {
     setMounted(true);
   }, []);
 
-  // Scroll effect
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 10);
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Desktop debounced search
   useEffect(() => {
     const t = setTimeout(() => {
       if (query.trim()) {
@@ -69,7 +67,6 @@ export default function Navbar() {
     return () => clearTimeout(t);
   }, [query]);
 
-  // Mobile debounced search
   useEffect(() => {
     const t = setTimeout(() => {
       if (mobileQuery.trim()) {
@@ -81,7 +78,6 @@ export default function Navbar() {
     return () => clearTimeout(t);
   }, [mobileQuery]);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
@@ -92,7 +88,6 @@ export default function Navbar() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // Prevent body scroll when mobile menu open
   useEffect(() => {
     if (showMobileMenu || showMobileSearch) {
       document.body.style.overflow = "hidden";
@@ -103,6 +98,19 @@ export default function Navbar() {
       document.body.style.overflow = "unset";
     };
   }, [showMobileMenu, showMobileSearch]);
+
+  // 👇 NAYA: smart display name
+  const isDefaultName = (name?: string) => !name || /^User_\d+$/.test(name);
+  const displayName = user
+    ? isDefaultName(user.name)
+      ? `+91 ${user.phone}`
+      : user.name
+    : "";
+  const avatarInitial = user
+    ? isDefaultName(user.name)
+      ? "U"
+      : user.name.charAt(0).toUpperCase()
+    : "U";
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,11 +157,7 @@ export default function Navbar() {
               scrolled ? "h-16 lg:h-[72px]" : "h-16 lg:h-20"
             }`}
           >
-            
-            {/* ================= LEFT: Logo + Mobile Menu ================= */}
             <div className="flex items-center gap-2 lg:gap-6 min-w-0">
-              
-              {/* Mobile Menu Button */}
               <button
                 onClick={() => setShowMobileMenu(true)}
                 className="lg:hidden p-2 -ml-2 text-slate-700 hover:bg-slate-100 rounded-xl transition-colors flex-shrink-0"
@@ -162,11 +166,7 @@ export default function Navbar() {
                 <Menu className="w-6 h-6" />
               </button>
 
-              {/* 👇 NAYA PROFESSIONAL LOGO 👇 */}
-              <Link
-                href="/"
-                className="flex items-center gap-2 lg:gap-2.5 flex-shrink-0 group"
-              >
+              <Link href="/" className="flex items-center gap-2 lg:gap-2.5 flex-shrink-0 group">
                 <div className="w-8 h-8 lg:w-9 lg:h-9 bg-gradient-to-br from-[#FF6B00] to-[#E56000] rounded-lg lg:rounded-xl flex items-center justify-center shadow-md shadow-orange-500/20 group-hover:scale-105 transition-transform">
                   <UtensilsCrossed className="w-4 h-4 lg:w-5 lg:h-5 text-white" />
                 </div>
@@ -174,28 +174,19 @@ export default function Navbar() {
                   Foodie<span className="text-[#FF6B00]">Hub.</span>
                 </span>
               </Link>
-              {/* 👆 NAYA PROFESSIONAL LOGO 👆 */}
 
-              {/* Desktop Location */}
               <button className="hidden lg:flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-100 px-4 py-2 rounded-full transition-all group ml-2">
                 <div className="w-6 h-6 bg-gradient-to-br from-[#FF6B00] to-[#FF8C42] rounded-full flex items-center justify-center shadow-sm">
                   <MapPin className="w-3 h-3 text-white" />
                 </div>
                 <span className="text-xs font-semibold">
-                  Deliver to:{" "}
-                  <span className="text-slate-900 font-bold">
-                    Current Location
-                  </span>
+                  Deliver to: <span className="text-slate-900 font-bold">Current Location</span>
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors" />
               </button>
             </div>
 
-            {/* ================= CENTER: Desktop Search ================= */}
-            <div
-              ref={searchRef}
-              className="hidden lg:flex flex-1 max-w-xl mx-4 relative"
-            >
+            <div ref={searchRef} className="hidden lg:flex flex-1 max-w-xl mx-4 relative">
               <form onSubmit={handleSearchSubmit} className="w-full">
                 <div className="relative w-full group">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
@@ -236,10 +227,7 @@ export default function Navbar() {
               )}
             </div>
 
-            {/* ================= RIGHT: Actions ================= */}
             <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 flex-shrink-0">
-              
-              {/* Mobile Search */}
               <button
                 onClick={() => setShowMobileSearch(true)}
                 className="lg:hidden p-2.5 text-slate-600 hover:text-[#FF6B00] hover:bg-orange-50 rounded-xl transition-colors"
@@ -248,7 +236,6 @@ export default function Navbar() {
                 <Search className="w-5 h-5" />
               </button>
 
-              {/* Desktop Offers */}
               <Link
                 href="/offers"
                 className="hidden lg:flex items-center gap-2 px-4 py-2.5 text-slate-600 hover:text-[#FF6B00] hover:bg-orange-50 rounded-full transition-all group"
@@ -257,7 +244,6 @@ export default function Navbar() {
                 <span className="text-sm font-bold">Offers</span>
               </Link>
 
-              {/* Desktop Orders */}
               <Link
                 href="/orders"
                 className="hidden lg:flex items-center gap-2 px-4 py-2.5 text-slate-600 hover:text-[#FF6B00] hover:bg-orange-50 rounded-full transition-all group"
@@ -266,7 +252,6 @@ export default function Navbar() {
                 <span className="text-sm font-bold">Orders</span>
               </Link>
 
-              {/* Notifications Bell */}
               <Link
                 href="/notifications"
                 className="relative group p-2.5 text-slate-600 hover:text-[#FF6B00] hover:bg-orange-50 rounded-xl transition-colors"
@@ -276,7 +261,6 @@ export default function Navbar() {
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
               </Link>
 
-              {/* Cart - Always Visible */}
               <Link
                 href="/cart"
                 className="relative group p-2.5 text-slate-600 hover:text-[#FF6B00] hover:bg-orange-50 rounded-xl transition-colors"
@@ -290,7 +274,6 @@ export default function Navbar() {
                 )}
               </Link>
 
-              {/* Auth Section */}
               {!mounted ? (
                 <div className="w-16 h-9 bg-slate-100 rounded-full animate-pulse"></div>
               ) : user ? (
@@ -301,10 +284,11 @@ export default function Navbar() {
                     aria-label="User menu"
                   >
                     <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-full bg-gradient-to-br from-[#FF6B00] to-[#E56000] text-white flex items-center justify-center text-sm font-black shadow-lg shadow-orange-500/30 group-hover:scale-105 transition-transform">
-                      {user.name.charAt(0).toUpperCase()}
+                      {avatarInitial}
                     </div>
-                    <span className="hidden lg:block text-sm font-bold max-w-[80px] truncate">
-                      {user.name}
+                    {/* 👇 NAYA display logic */}
+                    <span className="hidden lg:block text-sm font-bold max-w-[120px] truncate">
+                      {displayName}
                     </span>
                     <ChevronDown className="hidden lg:block w-3.5 h-3.5 text-slate-400 group-hover:text-[#FF6B00]" />
                   </button>
@@ -315,17 +299,28 @@ export default function Navbar() {
                         className="fixed inset-0 z-40"
                         onClick={() => setShowUserMenu(false)}
                       ></div>
-                      <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                      <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                         <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-br from-orange-50 to-white">
                           <div className="text-[10px] font-bold uppercase tracking-widest text-[#FF6B00]">
                             Signed in as
                           </div>
+                          {/* 👇 NAYA smart display */}
                           <div className="text-sm font-black text-slate-900 truncate mt-0.5">
-                            {user.name}
+                            {displayName}
                           </div>
-                          <div className="text-xs text-slate-500 mt-0.5">
-                            +91 {user.phone}
-                          </div>
+                          {isDefaultName(user.name) ? (
+                            <Link
+                              href="/profile"
+                              onClick={() => setShowUserMenu(false)}
+                              className="text-[11px] font-bold text-amber-600 hover:text-amber-700 mt-0.5 block"
+                            >
+                              Tap to set your name →
+                            </Link>
+                          ) : (
+                            <div className="text-xs text-slate-500 mt-0.5">
+                              +91 {user.phone}
+                            </div>
+                          )}
                         </div>
                         <Link
                           href="/profile"
@@ -373,7 +368,7 @@ export default function Navbar() {
         </div>
       </nav>
 
-      {/* ================= MOBILE SEARCH MODAL ================= */}
+      {/* MOBILE SEARCH MODAL */}
       {showMobileSearch && (
         <div className="fixed inset-0 z-[60] lg:hidden">
           <div
@@ -417,9 +412,7 @@ export default function Navbar() {
                   <Search className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                   <p className="text-sm text-slate-500">
                     No results for &ldquo;
-                    <span className="font-semibold text-slate-900">
-                      {mobileQuery}
-                    </span>
+                    <span className="font-semibold text-slate-900">{mobileQuery}</span>
                     &rdquo;
                   </p>
                 </div>
@@ -435,22 +428,12 @@ export default function Navbar() {
                       }}
                       className="flex items-center gap-3 p-3 hover:bg-orange-50 border-b border-slate-50 last:border-0 transition-colors"
                     >
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="w-12 h-12 rounded-xl object-cover"
-                      />
+                      <img src={item.image} alt={item.name} className="w-12 h-12 rounded-xl object-cover" />
                       <div className="flex-1 min-w-0">
-                        <div className="font-bold text-sm text-slate-900 truncate">
-                          {item.name}
-                        </div>
+                        <div className="font-bold text-sm text-slate-900 truncate">{item.name}</div>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-xs text-slate-500">
-                            {item.category}
-                          </span>
-                          <span className="text-xs font-black text-[#FF6B00]">
-                            ₹{item.price}
-                          </span>
+                          <span className="text-xs text-slate-500">{item.category}</span>
+                          <span className="text-xs font-black text-[#FF6B00]">₹{item.price}</span>
                         </div>
                       </div>
                     </Link>
@@ -473,17 +456,15 @@ export default function Navbar() {
                     Popular Searches
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {["Paneer", "Biryani", "Chicken", "Dessert", "Starters"].map(
-                      (term) => (
-                        <button
-                          key={term}
-                          onClick={() => setMobileQuery(term)}
-                          className="px-4 py-2 bg-slate-100 hover:bg-orange-100 hover:text-[#FF6B00] text-sm font-semibold text-slate-700 rounded-full transition-colors"
-                        >
-                          {term}
-                        </button>
-                      )
-                    )}
+                    {["Paneer", "Biryani", "Chicken", "Dessert", "Starters"].map((term) => (
+                      <button
+                        key={term}
+                        onClick={() => setMobileQuery(term)}
+                        className="px-4 py-2 bg-slate-100 hover:bg-orange-100 hover:text-[#FF6B00] text-sm font-semibold text-slate-700 rounded-full transition-colors"
+                      >
+                        {term}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -492,23 +473,13 @@ export default function Navbar() {
         </div>
       )}
 
-      {/* ================= MOBILE DRAWER MENU ================= */}
+      {/* MOBILE DRAWER */}
       {showMobileMenu && (
         <div className="fixed inset-0 z-[60] lg:hidden">
-          <div
-            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-            onClick={closeMobileMenu}
-          ></div>
-
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={closeMobileMenu}></div>
           <div className="absolute top-0 left-0 h-full w-[85%] max-w-sm bg-white shadow-2xl flex flex-col animate-in slide-in-from-left duration-300">
-            
-            {/* Header */}
             <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <Link
-                href="/"
-                onClick={closeMobileMenu}
-                className="flex items-center gap-2 group"
-              >
+              <Link href="/" onClick={closeMobileMenu} className="flex items-center gap-2 group">
                 <div className="w-8 h-8 bg-gradient-to-br from-[#FF6B00] to-[#E56000] rounded-lg flex items-center justify-center shadow-md">
                   <UtensilsCrossed className="w-4 h-4 text-white" />
                 </div>
@@ -516,50 +487,46 @@ export default function Navbar() {
                   Foodie<span className="text-[#FF6B00]">Hub.</span>
                 </span>
               </Link>
-              <button
-                onClick={closeMobileMenu}
-                className="p-2 hover:bg-slate-100 rounded-full transition-colors"
-                aria-label="Close menu"
-              >
+              <button onClick={closeMobileMenu} className="p-2 hover:bg-slate-100 rounded-full transition-colors" aria-label="Close menu">
                 <X className="w-5 h-5 text-slate-600" />
               </button>
             </div>
 
-            {/* User Info */}
             {mounted && user && (
               <div className="p-4 border-b border-slate-100 bg-gradient-to-br from-orange-50 to-white">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#FF6B00] to-[#E56000] text-white flex items-center justify-center text-lg font-black shadow-lg shadow-orange-500/30">
-                    {user.name.charAt(0).toUpperCase()}
+                    {avatarInitial}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="font-black text-slate-900 truncate">
-                      {user.name}
-                    </div>
-                    <div className="text-xs text-slate-500 truncate">
-                      +91 {user.phone}
-                    </div>
+                    <div className="font-black text-slate-900 truncate">{displayName}</div>
+                    {isDefaultName(user.name) ? (
+                      <Link
+                        href="/profile"
+                        onClick={closeMobileMenu}
+                        className="text-[11px] font-bold text-amber-600"
+                      >
+                        Tap to set your name →
+                      </Link>
+                    ) : (
+                      <div className="text-xs text-slate-500 truncate">+91 {user.phone}</div>
+                    )}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Location */}
             <div className="px-4 py-3 border-b border-slate-100">
               <div className="flex items-center gap-2 text-sm text-slate-600 bg-slate-50 border border-slate-100 px-4 py-2.5 rounded-full">
                 <div className="w-6 h-6 bg-gradient-to-br from-[#FF6B00] to-[#FF8C42] rounded-full flex items-center justify-center flex-shrink-0">
                   <MapPin className="w-3 h-3 text-white" />
                 </div>
                 <span className="truncate text-xs font-semibold">
-                  Deliver to:{" "}
-                  <span className="font-bold text-slate-900">
-                    Current Location
-                  </span>
+                  Deliver to: <span className="font-bold text-slate-900">Current Location</span>
                 </span>
               </div>
             </div>
 
-            {/* Nav Links */}
             <nav className="flex-1 overflow-y-auto p-4 space-y-1">
               {[
                 { href: "/", icon: Package, label: "Home" },
@@ -593,7 +560,6 @@ export default function Navbar() {
               )}
             </nav>
 
-            {/* Footer */}
             <div className="p-4 border-t border-slate-100">
               {mounted && user ? (
                 <button

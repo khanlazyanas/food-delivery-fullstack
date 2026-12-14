@@ -88,16 +88,38 @@ export default function LoginPage() {
     }
   };
 
+  // 👇 NAYA: default name detect + retry logic
   const handleVerifyOtp = async () => {
     if (otpString.length !== 6) return toast.error("Please enter 6-digit OTP");
-    const success = await verifyOtp(phone, otpString, isSignup ? name : undefined, isSignup ? email : undefined);
-    if (success) {
-      toast.success(isSignup ? "Account created!" : "Welcome back!");
-      router.refresh(); 
-      router.push("/");
-    } else {
+
+    const success = await verifyOtp(
+      phone,
+      otpString,
+      isSignup ? name : undefined,
+      isSignup ? email : undefined
+    );
+
+    if (!success) {
       toast.error("Invalid or expired OTP.");
+      return;
     }
+
+    // Backend se default name aaya to retry profile update
+    const currentUser = useAuthStore.getState().user;
+    const isDefaultName = currentUser?.name && /^User_\d+$/.test(currentUser.name);
+
+    if (isDefaultName && isSignup && name.trim()) {
+      // Backend ne name save nahi kiya — profile API se force update
+      try {
+        await useAuthStore.getState().updateProfile({ name: name.trim() });
+      } catch {
+        // ignore — local save ho gaya
+      }
+    }
+
+    toast.success(isSignup ? "Account created!" : "Welcome back!");
+    router.refresh();
+    router.push("/");
   };
 
   const handleForgotSendOtp = () => {
@@ -121,7 +143,11 @@ export default function LoginPage() {
   };
 
   const goBack = () => {
-    setStep("details"); resetOtp(); setForgotPhone(""); setNewPassword(""); setConfirmPassword("");
+    setStep("details");
+    resetOtp();
+    setForgotPhone("");
+    setNewPassword("");
+    setConfirmPassword("");
   };
 
   if (!mounted) return <div className="min-h-screen flex items-center justify-center text-slate-500">Loading...</div>;
@@ -129,7 +155,17 @@ export default function LoginPage() {
   const OtpInput = () => (
     <div className="flex justify-between gap-2 sm:gap-3" onPaste={handleOtpPaste}>
       {otp.map((digit, index) => (
-        <input key={index} ref={(el) => { otpRefs.current[index] = el; }} type="text" inputMode="numeric" maxLength={1} value={digit} onChange={(e) => handleOtpChange(index, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(index, e)} className="w-full aspect-square max-w-[56px] text-center text-2xl font-black rounded-2xl bg-white text-slate-900 border-2 border-slate-200 focus:border-[#FF6B00] focus:ring-4 focus:ring-orange-100 outline-none transition-all" />
+        <input
+          key={index}
+          ref={(el) => { otpRefs.current[index] = el; }}
+          type="text"
+          inputMode="numeric"
+          maxLength={1}
+          value={digit}
+          onChange={(e) => handleOtpChange(index, e.target.value)}
+          onKeyDown={(e) => handleOtpKeyDown(index, e)}
+          className="w-full aspect-square max-w-[56px] text-center text-2xl font-black rounded-2xl bg-white text-slate-900 border-2 border-slate-200 focus:border-[#FF6B00] focus:ring-4 focus:ring-orange-100 outline-none transition-all"
+        />
       ))}
     </div>
   );
