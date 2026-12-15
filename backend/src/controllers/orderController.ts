@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import Order from '../models/Order';
+import Driver from '../models/Driver';
 
 // @desc    Create new order
 // @route   POST /api/orders
@@ -14,7 +16,7 @@ export const addOrderItems = async (req: Request, res: Response): Promise<void> 
       deliveryFee,
       tax,
       total,
-      user
+      user,
     } = req.body;
 
     if (items && items.length === 0) {
@@ -53,24 +55,89 @@ export const getOrders = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-// @desc    Update order status (For Admin/Driver)
+// @desc    Update order status + driver assignment (Admin/Driver)
 // @route   PUT /api/orders/:id/status
 export const updateOrderStatus = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { status } = req.body;
+    const { status, driverId, driverInfo } = req.body;
     const order = await Order.findById(req.params.id);
 
-    if (order) {
+    if (!order) {
+      res.status(404).json({ message: 'Order not found' });
+      return;
+    }
+
+    if (status) {
       order.status = status;
-      // Agar cancel hua hai aur paid tha, toh refund status set karo
+
       if (status === 'cancelled' && order.paymentStatus === 'paid') {
         order.paymentStatus = 'refunded';
       }
-      const updatedOrder = await order.save();
-      res.json(updatedOrder);
-    } else {
-      res.status(404).json({ message: 'Order not found' });
     }
+
+    if (driverId && mongoose.isValidObjectId(driverId)) {
+      const driver = await Driver.findById(driverId);
+      if (driver) {
+        order.driver = driver._id as any;
+        order.driverInfo = {
+          id: driver.id,
+          name: driver.name,
+          phone: driver.phone,
+          vehicleNumber: driver.vehicleNumber,
+          vehicleType: driver.vehicleType,
+          rating: driver.rating,
+        };
+      }
+    } else if (driverInfo) {
+      order.driverInfo = driverInfo;
+    }
+
+    const updatedOrder = await order.save();
+    res.json(updatedOrder);
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Driver login (by phone)
+// @route   POST /api/orders/driver/login
+export const driverLogin = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { phone } = req.body;
+    if (!phone || phone.length !== 10) {
+      res.status(400).json({ message: 'Valid 10-digit phone required' });
+      return;
+    }
+
+    const driver = await Driver.findOne({ phone });
+    if (!driver) {
+      res.status(404).json({ message: 'Driver not found. Contact admin.' });
+      return;
+    }
+
+    res.json({ ...driver.toObject(), id: driver._id.toString() });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Get orders assigned to a driver
+// @route   GET /api/orders/driver/:driverId
+export const getDriverOrders = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawId = req.params.driverId;
+    const driverId = Array.isArray(rawId) ? rawId[0] : rawId;
+
+    if (!driverId || !mongoose.isValidObjectId(driverId)) {
+      res.status(400).json({ message: 'Invalid driver ID' });
+      return;
+    }
+
+    const orders = await Order.find({
+      driver: new mongoose.Types.ObjectId(driverId),
+    } as any).sort({ createdAt: -1 });
+
+    res.json(orders);
   } catch (error: any) {
     res.status(500).json({ message: error.message });
   }
