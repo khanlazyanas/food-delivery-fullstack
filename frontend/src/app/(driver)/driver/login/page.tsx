@@ -1,33 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Phone, Lock, ArrowRight, Truck } from "lucide-react";
+import { useDriverAuthStore } from "@/store/driverAuthStore";
 import toast from "react-hot-toast";
 
 export default function DriverLoginPage() {
   const router = useRouter();
+  const driver = useDriverAuthStore((state) => state.driver);
+  const driverLogin = useDriverAuthStore((state) => state.driverLogin);
+  const isLoading = useDriverAuthStore((state) => state.isLoading);
+
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  useEffect(() => {
+    useDriverAuthStore.persist.rehydrate();
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (mounted && driver) {
+      router.replace("/driver");
+    }
+  }, [mounted, driver, router]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (phone.length !== 10) return toast.error("Enter valid 10-digit phone");
-    if (pin.length !== 4) return toast.error("Enter 4-digit PIN");
+    if (pin !== "1234") return toast.error("Invalid PIN. Demo PIN is 1234");
 
-    setIsLoading(true);
-    // Demo Login Logic
-    setTimeout(() => {
-      localStorage.setItem("driver-auth", "true");
+    const res = await driverLogin(phone);
+    if (res.success) {
       toast.success("Login successful!");
       router.push("/driver");
-    }, 1000);
+    } else {
+      toast.error(res.message || "Driver not found. Contact admin.");
+    }
   };
 
   return (
     <div className="flex-1 flex flex-col justify-center p-6 bg-white">
-      {/* Brand Header */}
       <div className="text-center mb-10">
         <div className="w-20 h-20 bg-orange-100 text-[#FF6B00] rounded-full flex items-center justify-center mx-auto mb-4">
           <Truck className="w-10 h-10" />
