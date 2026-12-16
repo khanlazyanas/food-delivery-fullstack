@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import Driver from '../models/Driver';
 import Trip from '../models/Trip';
 
@@ -60,7 +61,7 @@ export const createTrip = async (req: Request, res: Response): Promise<void> => 
 export const assignDriverToTrip = async (req: Request, res: Response): Promise<void> => {
   try {
     const { driverId } = req.body;
-    
+
     const trip = await Trip.findById(req.params.id);
     const driver = await Driver.findById(driverId);
 
@@ -99,6 +100,30 @@ export const updateTripStatus = async (req: Request, res: Response): Promise<voi
     } else {
       res.status(404).json({ message: 'Trip not found' });
     }
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Get trips assigned to a driver
+// @route   GET /api/trips/driver/:driverId
+export const getDriverTrips = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawId = req.params.driverId;
+    const driverId = Array.isArray(rawId) ? rawId[0] : rawId;
+
+    if (!driverId || !mongoose.Types.ObjectId.isValid(driverId)) {
+      res.status(400).json({ message: 'Invalid driver ID' });
+      return;
+    }
+
+    const trips = await Trip.find({
+      driver: new mongoose.Types.ObjectId(driverId),
+    } as any)
+      .populate('driver')
+      .sort({ createdAt: -1 });
+
+    res.json(trips);
   } catch (error: any) {
     res.status(500).json({ message: error.message });
   }

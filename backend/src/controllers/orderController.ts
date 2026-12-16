@@ -75,18 +75,24 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<vo
       }
     }
 
-    if (driverId && mongoose.isValidObjectId(driverId)) {
-      const driver = await Driver.findById(driverId);
+    // 👇 driverId ya driverInfo.id dono support
+    const effectiveDriverId = driverId || driverInfo?.id;
+
+    if (effectiveDriverId && mongoose.Types.ObjectId.isValid(effectiveDriverId)) {
+      const driver = await Driver.findById(effectiveDriverId);
       if (driver) {
         order.driver = driver._id as any;
         order.driverInfo = {
-          id: driver.id,
+          id: driver._id.toString(),
           name: driver.name,
           phone: driver.phone,
           vehicleNumber: driver.vehicleNumber,
           vehicleType: driver.vehicleType,
           rating: driver.rating,
         };
+      } else {
+        order.driver = new mongoose.Types.ObjectId(effectiveDriverId);
+        if (driverInfo) order.driverInfo = driverInfo;
       }
     } else if (driverInfo) {
       order.driverInfo = driverInfo;
@@ -115,7 +121,10 @@ export const driverLogin = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    res.json({ ...driver.toObject(), id: driver._id.toString() });
+    res.json({
+      ...driver.toObject(),
+      id: driver._id.toString(),
+    });
   } catch (error: any) {
     res.status(500).json({ message: error.message });
   }
@@ -128,7 +137,7 @@ export const getDriverOrders = async (req: Request, res: Response): Promise<void
     const rawId = req.params.driverId;
     const driverId = Array.isArray(rawId) ? rawId[0] : rawId;
 
-    if (!driverId || !mongoose.isValidObjectId(driverId)) {
+    if (!driverId || !mongoose.Types.ObjectId.isValid(driverId)) {
       res.status(400).json({ message: 'Invalid driver ID' });
       return;
     }
