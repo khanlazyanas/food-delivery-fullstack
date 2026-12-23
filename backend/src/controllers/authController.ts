@@ -26,22 +26,36 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpires = new Date(Date.now() + 5 * 60 * 1000);
 
-    // 👇 Atomic upsert: naya number ho ya purana, duplicate key error nahi aayega
-    const user = await User.findOneAndUpdate(
-      { phone },
-      {
-        $set: { otp, otpExpires },
-        $setOnInsert: { name: `User_${phone.slice(-4)}`, phone },
-      },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
+    let user;
+    try {
+      user = await User.findOneAndUpdate(
+        { phone },
+        {
+          $set: { otp, otpExpires },
+          $setOnInsert: { name: `User_${phone.slice(-4)}`, phone },
+        },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      );
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        // Concurrent insert ya index race — existing user lo
+        user = await User.findOne({ phone });
+        if (user) {
+          user.otp = otp;
+          user.otpExpires = otpExpires;
+          await user.save();
+        }
+      } else {
+        throw err;
+      }
+    }
 
     if (!user) {
       res.status(500).json({ message: 'Failed to create/find user' });
       return;
     }
 
-    // 👇 SMSLocal call background me (response block nahi karega)
+    // SMSLocal non-blocking call (response block nahi karega)
     const smsLocalKey = process.env.SMSLOCAL_API_KEY;
 
     if (smsLocalKey) {
@@ -54,7 +68,7 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
             content: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
           },
           {
-            timeout: 5000, // 5 sec max wait, hang nahi hoga
+            timeout: 5000,
             headers: {
               Token: smsLocalKey,
               'Content-Type': 'application/json',
@@ -65,14 +79,16 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
           console.log(`✅ Real SMS sent to ${phone} via SMSLocal`);
         })
         .catch((smsError: any) => {
-          console.error('❌ SMSLocal Failed:', smsError.response?.data || smsError.message);
+          console.error(
+            '❌ SMSLocal Failed:',
+            smsError.response?.data || smsError.message
+          );
           console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
         });
     } else {
       console.log(`\n🔥 TEST OTP for ${phone}: ${otp}\n`);
     }
 
-    // Turant response bhejo (SMS background me jayega)
     res.json({ message: 'OTP sent successfully' });
   } catch (error: any) {
     console.error('sendOtp error:', error);
@@ -95,7 +111,10 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
 
     const isMasterOtp = otp === '123456';
 
-    if (!isMasterOtp && (user.otp !== otp || !user.otpExpires || user.otpExpires < new Date())) {
+    if (
+      !isMasterOtp &&
+      (user.otp !== otp || !user.otpExpires || user.otpExpires < new Date())
+    ) {
       res.status(400).json({ message: 'Invalid or expired OTP' });
       return;
     }
@@ -131,7 +150,10 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
 
 // @desc    Update Profile
 // @route   PUT /api/auth/profile
-export const updateProfile = async (req: AuthRequest, res: Response): Promise<void> => {
+export const updateProfile = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
   try {
     const user = req.user;
     if (!user) {
