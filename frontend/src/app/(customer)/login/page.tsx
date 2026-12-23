@@ -174,49 +174,6 @@ export default function LoginPage() {
       </div>
     );
 
-  // 👇 Direct typing OTP UI (single hidden input + 6 boxes)
-  const OtpBoxes = () => (
-    <div
-      className="relative"
-      onClick={() => otpInputRef.current?.focus()}
-    >
-      <input
-        ref={otpInputRef}
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        autoComplete="one-time-code"
-        maxLength={6}
-        value={otpString}
-        onChange={(e) => handleOtpStringChange(e.target.value)}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
-        aria-label="Enter 6-digit OTP"
-      />
-      <div className="flex justify-between gap-2 sm:gap-3 pointer-events-none">
-        {otp.map((digit, index) => {
-          const isActive =
-            (otpString.length === index ||
-              (otpString.length === 6 && index === 5)) &&
-            document.activeElement === otpInputRef.current;
-          return (
-            <div
-              key={index}
-              className={`w-full aspect-square max-w-[56px] flex items-center justify-center text-2xl font-black rounded-2xl bg-white text-slate-900 border-2 transition-all ${
-                digit
-                  ? "border-[#FF6B00] ring-2 ring-orange-100"
-                  : isActive
-                  ? "border-[#FF6B00] ring-4 ring-orange-100"
-                  : "border-slate-200"
-              }`}
-            >
-              {digit}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-
   return (
     <div className="min-h-screen flex">
       {/* LEFT SIDE */}
@@ -405,9 +362,41 @@ export default function LoginPage() {
             </div>
           )}
 
+          {/* OTP STEP */}
           {step === "otp" && (
             <div className="space-y-5">
-              <OtpBoxes />
+              <div
+                className="relative cursor-text"
+                onClick={() => otpInputRef.current?.focus()}
+              >
+                <input
+                  ref={otpInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={otpString}
+                  onChange={(e) => handleOtpStringChange(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
+                  aria-label="Enter 6-digit OTP"
+                />
+                <div className="flex justify-between gap-2 sm:gap-3 pointer-events-none">
+                  {otp.map((digit, index) => (
+                    <div
+                      key={index}
+                      className={`w-full aspect-square max-w-[56px] flex items-center justify-center text-2xl font-black rounded-2xl bg-white text-slate-900 border-2 transition-all ${
+                        digit
+                          ? "border-[#FF6B00] ring-2 ring-orange-100"
+                          : "border-slate-200"
+                      }`}
+                    >
+                      {digit}
+                    </div>
+                  ))}
+                </div>
+              </div>
               <p className="text-center text-xs text-slate-400">
                 Type 6-digit OTP directly or paste
               </p>
@@ -489,9 +478,41 @@ export default function LoginPage() {
             </div>
           )}
 
+          {/* FORGOT OTP STEP */}
           {step === "forgot-otp" && (
             <div className="space-y-5">
-              <OtpBoxes />
+              <div
+                className="relative cursor-text"
+                onClick={() => otpInputRef.current?.focus()}
+              >
+                <input
+                  ref={otpInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={otpString}
+                  onChange={(e) => handleOtpStringChange(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
+                  aria-label="Enter 6-digit OTP"
+                />
+                <div className="flex justify-between gap-2 sm:gap-3 pointer-events-none">
+                  {otp.map((digit, index) => (
+                    <div
+                      key={index}
+                      className={`w-full aspect-square max-w-[56px] flex items-center justify-center text-2xl font-black rounded-2xl bg-white text-slate-900 border-2 transition-all ${
+                        digit
+                          ? "border-[#FF6B00] ring-2 ring-orange-100"
+                          : "border-slate-200"
+                      }`}
+                    >
+                      {digit}
+                    </div>
+                  ))}
+                </div>
+              </div>
               <p className="text-center text-xs text-slate-400">
                 Demo OTP:{" "}
                 <span className="font-bold text-[#FF6B00]">123456</span>
