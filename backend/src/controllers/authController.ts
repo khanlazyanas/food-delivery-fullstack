@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/user';
-import axios from "axios";
+import axios from 'axios';
 import { AuthRequest } from '../middleware/auth';
 
 const generateToken = (id: string) => {
@@ -18,55 +18,65 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   try {
     const { phone } = req.body;
 
-    if (!phone || phone.length !== 10) {
+    if (!phone || typeof phone !== 'string' || phone.length !== 10) {
       res.status(400).json({ message: 'Valid 10-digit phone number required' });
       return;
     }
 
-    let user = await User.findOne({ phone });
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpires = new Date(Date.now() + 5 * 60 * 1000);
+
+    // 👇 Atomic upsert: naya number ho ya purana, duplicate key error nahi aayega
+    const user = await User.findOneAndUpdate(
+      { phone },
+      {
+        $set: { otp, otpExpires },
+        $setOnInsert: { name: `User_${phone.slice(-4)}`, phone },
+      },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+
     if (!user) {
-      user = await User.create({
-        name: `User_${phone.slice(-4)}`,
-        phone,
-      });
+      res.status(500).json({ message: 'Failed to create/find user' });
+      return;
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    user.otp = otp;
-    user.otpExpires = new Date(Date.now() + 5 * 60 * 1000);
-    await user.save();
-
+    // 👇 SMSLocal call background me (response block nahi karega)
     const smsLocalKey = process.env.SMSLOCAL_API_KEY;
 
     if (smsLocalKey) {
-      try {
-        await axios.post(
-          "https://secure.smslocal.com/api/service/enterprise-service/external/sms",
+      axios
+        .post(
+          'https://secure.smslocal.com/api/service/enterprise-service/external/sms',
           {
-            from: "SMSLOCAL",
+            from: 'SMSLOCAL',
             to: phone,
             content: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
           },
           {
+            timeout: 5000, // 5 sec max wait, hang nahi hoga
             headers: {
               Token: smsLocalKey,
-              "Content-Type": "application/json",
+              'Content-Type': 'application/json',
             },
           }
-        );
-        console.log(`✅ Real SMS sent to ${phone} via SMSLocal`);
-      } catch (smsError: any) {
-        console.error("❌ SMSLocal Failed:", smsError.response?.data || smsError.message);
-        console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
-      }
+        )
+        .then(() => {
+          console.log(`✅ Real SMS sent to ${phone} via SMSLocal`);
+        })
+        .catch((smsError: any) => {
+          console.error('❌ SMSLocal Failed:', smsError.response?.data || smsError.message);
+          console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
+        });
     } else {
       console.log(`\n🔥 TEST OTP for ${phone}: ${otp}\n`);
     }
 
+    // Turant response bhejo (SMS background me jayega)
     res.json({ message: 'OTP sent successfully' });
   } catch (error: any) {
-    res.status(500).json({ message: error.message });
+    console.error('sendOtp error:', error);
+    res.status(500).json({ message: error.message || 'Server error' });
   }
 };
 
@@ -83,7 +93,7 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const isMasterOtp = otp === "123456";
+    const isMasterOtp = otp === '123456';
 
     if (!isMasterOtp && (user.otp !== otp || !user.otpExpires || user.otpExpires < new Date())) {
       res.status(400).json({ message: 'Invalid or expired OTP' });
@@ -93,7 +103,6 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
     user.otp = undefined;
     user.otpExpires = undefined;
 
-    // 👇 name sirf tab update karo jab non-empty aur provided ho
     if (name && typeof name === 'string' && name.trim()) {
       user.name = name.trim();
     }
@@ -103,21 +112,19 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
 
     await user.save();
 
-    // 👇 NAYA: isNewUser flag — default name wale user ko frontend prompt dikhayega
     const isNewUser = DEFAULT_NAME_RE.test(user.name);
 
     res.json({
-  _id: user._id.toString(),   // 👈 user.id → user._id.toString()
-  name: user.name,
-  phone: user.phone,
-  email: user.email,
-  role: user.role,
-  token: generateToken(user._id.toString()),  // 👈 yahan bhi
-  isNewUser,
-});
-
-
+      _id: user._id.toString(),
+      name: user.name,
+      phone: user.phone,
+      email: user.email,
+      role: user.role,
+      token: generateToken(user._id.toString()),
+      isNewUser,
+    });
   } catch (error: any) {
+    console.error('verifyOtp error:', error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -147,13 +154,13 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
     await user.save();
 
     res.json({
-  _id: user._id.toString(),   // 👈 line 149 — yehi error wali line hai
-  name: user.name,
-  phone: user.phone,
-  email: user.email,
-  role: user.role,
-  address: user.address,
-});
+      _id: user._id.toString(),
+      name: user.name,
+      phone: user.phone,
+      email: user.email,
+      role: user.role,
+      address: user.address,
+    });
   } catch (error: any) {
     res.status(500).json({ message: error.message });
   }
