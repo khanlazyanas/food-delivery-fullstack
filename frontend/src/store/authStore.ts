@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import axios from "axios";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+).replace(/\/+$/, "");
 
 export type User = {
   id: string;
@@ -40,11 +42,15 @@ export const useAuthStore = create<AuthStore>()(
       sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          const config = { timeout: 120000 };
+          const config = { timeout: 60000 };
           await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
           return true;
         } catch (error: any) {
-          console.error("Send OTP failed:", error?.response?.data || error.message);
+          console.error(
+            "Send OTP failed:",
+            error?.response?.status,
+            error?.response?.data || error.message
+          );
           return false;
         } finally {
           set({ isLoading: false });
@@ -54,7 +60,7 @@ export const useAuthStore = create<AuthStore>()(
       verifyOtp: async (phone, otp, name, email) => {
         set({ isLoading: true });
         try {
-          const config = { timeout: 120000 };
+          const config = { timeout: 60000 };
           const payload: any = { phone, otp };
           if (name && name.trim()) payload.name = name.trim();
           if (email && email.trim()) payload.email = email.trim();
@@ -77,7 +83,11 @@ export const useAuthStore = create<AuthStore>()(
           });
           return true;
         } catch (error: any) {
-          console.error("Verify OTP failed:", error?.response?.data || error.message);
+          console.error(
+            "Verify OTP failed:",
+            error?.response?.status,
+            error?.response?.data || error.message
+          );
           return false;
         } finally {
           set({ isLoading: false });
@@ -92,21 +102,18 @@ export const useAuthStore = create<AuthStore>()(
         set({ user: { ...currentUser, ...updates, updatedAt: new Date().toISOString() } });
       },
 
-      // 👇 NAYA: backend ko bhi call karta hai
       updateProfile: async (updates) => {
         const currentUser = get().user;
         const token = get().token;
         if (!currentUser) return;
 
-        // Optimistic local update (UI turant update)
         const merged = { ...currentUser, ...updates, updatedAt: new Date().toISOString() };
         set({ user: merged });
 
-        // Backend sync (non-blocking — fail ho to local rahega)
         try {
           const config = {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
-            timeout: 120000,
+            timeout: 60000,
           };
           const response = await axios.put(`${API_URL}/auth/profile`, updates, config);
           if (response.data) {
@@ -114,7 +121,10 @@ export const useAuthStore = create<AuthStore>()(
             set({ user: { ...merged, ...data, updatedAt: new Date().toISOString() } });
           }
         } catch (error: any) {
-          console.warn("Profile sync failed (kept locally):", error?.response?.data || error.message);
+          console.warn(
+            "Profile sync failed (kept locally):",
+            error?.response?.data || error.message
+          );
         }
       },
     }),
