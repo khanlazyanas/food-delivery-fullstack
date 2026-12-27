@@ -3,6 +3,8 @@ import jwt from 'jsonwebtoken';
 import User from '../models/user';
 import axios from 'axios';
 import { AuthRequest } from '../middleware/auth';
+import { getAuth } from 'firebase-admin/auth';
+import '../config/firebaseAdmin'; // side-effect: ensure Firebase Admin initialized
 
 const generateToken = (id: string) => {
   return jwt.sign({ id }, process.env.JWT_SECRET as string, {
@@ -12,7 +14,7 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
-// @desc    Send OTP
+// @desc    Legacy Send OTP (fallback)
 // @route   POST /api/auth/send-otp
 export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -26,7 +28,7 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpires = new Date(Date.now() + 5 * 60 * 1000);
 
-    let user;
+    let user: any = null;
     try {
       user = await User.findOneAndUpdate(
         { phone },
@@ -38,7 +40,6 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
       );
     } catch (err: any) {
       if (err?.code === 11000) {
-        // Concurrent insert ya index race — existing user lo
         user = await User.findOne({ phone });
         if (user) {
           user.otp = otp;
@@ -55,7 +56,6 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // SMSLocal non-blocking call (response block nahi karega)
     const smsLocalKey = process.env.SMSLOCAL_API_KEY;
 
     if (smsLocalKey) {
@@ -96,7 +96,7 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-// @desc    Verify OTP & Login
+// @desc    Legacy Verify OTP (fallback)
 // @route   POST /api/auth/verify-otp
 export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -134,17 +134,88 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
     const isNewUser = DEFAULT_NAME_RE.test(user.name);
 
     res.json({
-      _id: user._id.toString(),
+      _id: String(user._id),
       name: user.name,
       phone: user.phone,
       email: user.email,
       role: user.role,
-      token: generateToken(user._id.toString()),
+      token: generateToken(String(user._id)),
       isNewUser,
     });
   } catch (error: any) {
     console.error('verifyOtp error:', error);
     res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Firebase Phone Auth Login
+// @route   POST /api/auth/firebase-login
+export const firebaseLogin = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { idToken, name, email } = req.body;
+
+    if (!idToken) {
+      res.status(400).json({ message: 'Firebase idToken required' });
+      return;
+    }
+
+    // ✅ Modular API use
+    const decoded = await getAuth().verifyIdToken(idToken);
+    const rawPhone = decoded.phone_number || '';
+    const phone = rawPhone.replace(/^\+91/, '').replace(/\D/g, '');
+
+    if (!phone || phone.length !== 10) {
+      res.status(400).json({ message: 'Valid phone number missing in token' });
+      return;
+    }
+
+    let user: any = await User.findOne({ phone });
+
+    if (!user) {
+      user = await User.create({
+        name:
+          name && typeof name === 'string' && name.trim()
+            ? name.trim()
+            : `User_${phone.slice(-4)}`,
+        phone,
+        email:
+          email && typeof email === 'string' && email.trim()
+            ? email.trim()
+            : decoded.email || undefined,
+      });
+    } else {
+      let changed = false;
+      if (name && typeof name === 'string' && name.trim()) {
+        user.name = name.trim();
+        changed = true;
+      }
+      if (email && typeof email === 'string' && email.trim()) {
+        user.email = email.trim();
+        changed = true;
+      }
+      if (changed) await user.save();
+    }
+
+    const isNewUser = DEFAULT_NAME_RE.test(user.name);
+
+    res.json({
+      _id: String(user._id),
+      name: user.name,
+      phone: user.phone,
+      email: user.email,
+      role: user.role,
+      token: generateToken(String(user._id)),
+      isNewUser,
+    });
+  } catch (error: any) {
+    console.error('firebaseLogin error:', error);
+    res.status(401).json({
+      message: 'Invalid or expired Firebase token',
+      error: error.message,
+    });
   }
 };
 
@@ -155,7 +226,7 @@ export const updateProfile = async (
   res: Response
 ): Promise<void> => {
   try {
-    const user = req.user;
+    const user: any = req.user;
     if (!user) {
       res.status(401).json({ message: 'Not authorized' });
       return;
@@ -176,7 +247,7 @@ export const updateProfile = async (
     await user.save();
 
     res.json({
-      _id: user._id.toString(),
+      _id: String(user._id),
       name: user.name,
       phone: user.phone,
       email: user.email,
