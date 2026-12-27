@@ -24,8 +24,11 @@ type AuthStore = {
   token: string | null;
   isLoggedIn: boolean;
   isLoading: boolean;
-  sendOtp: (phone: string) => Promise<boolean>;
-  verifyOtp: (phone: string, otp: string, name?: string, email?: string) => Promise<boolean>;
+  firebaseLogin: (
+    idToken: string,
+    name?: string,
+    email?: string
+  ) => Promise<boolean>;
   logout: () => void;
   updateUser: (updates: Partial<User>) => void;
   updateProfile: (updates: Partial<User>) => Promise<void>;
@@ -39,35 +42,27 @@ export const useAuthStore = create<AuthStore>()(
       isLoggedIn: false,
       isLoading: false,
 
-      sendOtp: async (phone) => {
+      firebaseLogin: async (idToken, name, email) => {
         set({ isLoading: true });
         try {
-          const config = { timeout: 60000 };
-          await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
-          return true;
-        } catch (error: any) {
-          console.error(
-            "Send OTP failed:",
-            error?.response?.status,
-            error?.response?.data || error.message
-          );
-          return false;
-        } finally {
-          set({ isLoading: false });
-        }
-      },
-
-      verifyOtp: async (phone, otp, name, email) => {
-        set({ isLoading: true });
-        try {
-          const config = { timeout: 60000 };
-          const payload: any = { phone, otp };
+          const payload: any = { idToken };
           if (name && name.trim()) payload.name = name.trim();
           if (email && email.trim()) payload.email = email.trim();
 
-          const response = await axios.post(`${API_URL}/auth/verify-otp`, payload, config);
+          const res = await axios.post(
+            `${API_URL}/auth/firebase-login`,
+            payload,
+            { timeout: 60000 }
+          );
 
-          const { _id, name: resName, phone: resPhone, email: resEmail, role, token } = response.data;
+          const {
+            _id,
+            name: resName,
+            phone: resPhone,
+            email: resEmail,
+            role,
+            token,
+          } = res.data;
 
           set({
             user: {
@@ -84,7 +79,7 @@ export const useAuthStore = create<AuthStore>()(
           return true;
         } catch (error: any) {
           console.error(
-            "Verify OTP failed:",
+            "Firebase login failed:",
             error?.response?.status,
             error?.response?.data || error.message
           );
@@ -99,7 +94,13 @@ export const useAuthStore = create<AuthStore>()(
       updateUser: (updates) => {
         const currentUser = get().user;
         if (!currentUser) return;
-        set({ user: { ...currentUser, ...updates, updatedAt: new Date().toISOString() } });
+        set({
+          user: {
+            ...currentUser,
+            ...updates,
+            updatedAt: new Date().toISOString(),
+          },
+        });
       },
 
       updateProfile: async (updates) => {
@@ -107,7 +108,11 @@ export const useAuthStore = create<AuthStore>()(
         const token = get().token;
         if (!currentUser) return;
 
-        const merged = { ...currentUser, ...updates, updatedAt: new Date().toISOString() };
+        const merged = {
+          ...currentUser,
+          ...updates,
+          updatedAt: new Date().toISOString(),
+        };
         set({ user: merged });
 
         try {
@@ -115,10 +120,20 @@ export const useAuthStore = create<AuthStore>()(
             headers: token ? { Authorization: `Bearer ${token}` } : {},
             timeout: 60000,
           };
-          const response = await axios.put(`${API_URL}/auth/profile`, updates, config);
+          const response = await axios.put(
+            `${API_URL}/auth/profile`,
+            updates,
+            config
+          );
           if (response.data) {
             const data = response.data.user || response.data;
-            set({ user: { ...merged, ...data, updatedAt: new Date().toISOString() } });
+            set({
+              user: {
+                ...merged,
+                ...data,
+                updatedAt: new Date().toISOString(),
+              },
+            });
           }
         } catch (error: any) {
           console.warn(
@@ -130,7 +145,7 @@ export const useAuthStore = create<AuthStore>()(
     }),
     {
       name: "foodiehub-auth",
-      version: 4,
+      version: 5,
       skipHydration: true,
       partialize: (state) => ({
         user: state.user,
