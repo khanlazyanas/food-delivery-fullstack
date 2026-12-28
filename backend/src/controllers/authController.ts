@@ -12,7 +12,7 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
-// @desc    Send OTP via Fast2SMS Quick SMS (route=q, no DLT required)
+// @desc    Send OTP via TextBee Android SMS Gateway
 // @route   POST /api/auth/send-otp
 export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -55,37 +55,39 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const fast2SmsKey = process.env.FAST2SMS_API_KEY;
+    const textBeeKey = process.env.TEXTBEE_API_KEY;
+    const baseUrl =
+      process.env.TEXTBEE_BASE_URL || 'https://api.textbee.dev/api/v1';
 
-    if (fast2SmsKey) {
+    if (textBeeKey) {
       try {
-        // Fast2SMS Quick SMS API (route=q) — no DLT, no sender ID, no template
+        // TextBee requires international format when possible
+        const recipient = `+91${phone}`;
+
         const smsResponse = await axios.post(
-          'https://www.fast2sms.com/dev/bulkV2',
+          `${baseUrl}/gateway/send-sms`,
           {
-            route: 'q',
+            recipients: [recipient],
             message: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
-            numbers: phone,
           },
           {
             timeout: 10000,
             headers: {
-              authorization: fast2SmsKey,
+              'x-api-key': textBeeKey,
               'Content-Type': 'application/json',
             },
           }
         );
 
-        console.log(`✅ Fast2SMS response for ${phone}:`, smsResponse.data);
+        console.log(`✅ TextBee response for ${phone}:`, smsResponse.data);
 
-        // If Fast2SMS returns return=false, log the reason
-        if (smsResponse.data?.return === false) {
-          console.error('❌ Fast2SMS rejected:', smsResponse.data);
+        if (smsResponse.data?.data?.success === false) {
+          console.error('❌ TextBee rejected:', smsResponse.data);
           console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
         }
       } catch (smsError: any) {
         console.error(
-          '❌ Fast2SMS Failed:',
+          '❌ TextBee Failed:',
           smsError.response?.data || smsError.message
         );
         console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
