@@ -16,12 +16,6 @@ import {
   EyeOff,
   CheckCircle2,
 } from "lucide-react";
-import {
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-  ConfirmationResult,
-} from "firebase/auth";
-import { auth } from "@/lib/firebase";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 
@@ -36,7 +30,8 @@ type Step =
 
 export default function LoginPage() {
   const router = useRouter();
-  const firebaseLogin = useAuthStore((state) => state.firebaseLogin);
+  const sendOtp = useAuthStore((state) => state.sendOtp);
+  const verifyOtp = useAuthStore((state) => state.verifyOtp);
   const updateProfile = useAuthStore((state) => state.updateProfile);
   const isLoading = useAuthStore((state) => state.isLoading);
 
@@ -53,13 +48,9 @@ export default function LoginPage() {
 
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const otpInputRef = useRef<HTMLInputElement>(null);
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-  const confirmationRef = useRef<ConfirmationResult | null>(null);
 
   const [forgotPhone, setForgotPhone] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
 
   useEffect(() => {
     useAuthStore.persist.rehydrate();
@@ -76,25 +67,12 @@ export default function LoginPage() {
   const resetOtp = () => setOtp(["", "", "", "", "", ""]);
   const otpString = otp.join("");
 
+  // Handle continuous typing or pasting of 6-digit OTP
   const handleOtpStringChange = (value: string) => {
     const digits = value.replace(/\D/g, "").slice(0, 6);
     const arr = digits.split("");
     while (arr.length < 6) arr.push("");
     setOtp(arr);
-  };
-
-  const setupRecaptcha = () => {
-    if (recaptchaVerifierRef.current) {
-      try {
-        recaptchaVerifierRef.current.clear();
-      } catch {}
-    }
-    recaptchaVerifierRef.current = new RecaptchaVerifier(
-      auth,
-      "recaptcha-container",
-      { size: "invisible" }
-    );
-    return recaptchaVerifierRef.current;
   };
 
   const handleSendOtp = async () => {
@@ -104,80 +82,47 @@ export default function LoginPage() {
     if (isSignup && email && !/\S+@\S+\.\S+/.test(email))
       return toast.error("Enter valid email");
 
-    setSendingOtp(true);
-    try {
-      const verifier = setupRecaptcha();
-      const confirmation = await signInWithPhoneNumber(
-        auth,
-        `+91${phone}`,
-        verifier
-      );
-      confirmationRef.current = confirmation;
-      resetOtp();
+    const success = await sendOtp(phone);
+
+    if (success) {
       setStep("otp");
-      toast.success("OTP sent successfully!");
-    } catch (err: any) {
-      console.error("Firebase send OTP error:", err);
-      if (err?.code === "auth/too-many-requests") {
-        toast.error("Too many attempts. Try again later.");
-      } else if (err?.code === "auth/invalid-phone-number") {
-        toast.error("Invalid phone number format.");
-      } else {
-        toast.error(err?.message || "Failed to send OTP");
-      }
-    } finally {
-      setSendingOtp(false);
+      resetOtp();
+      toast.success("OTP sent to your number!");
+    } else {
+      toast.error("Failed to send OTP. Please try again.");
     }
   };
 
   const handleVerifyOtp = async () => {
     if (otpString.length !== 6)
       return toast.error("Please enter 6-digit OTP");
-    if (!confirmationRef.current)
-      return toast.error("Please resend OTP");
 
-    setVerifyingOtp(true);
-    try {
-      const result = await confirmationRef.current.confirm(otpString);
-      const idToken = await result.user.getIdToken();
+    const success = await verifyOtp(
+      phone,
+      otpString,
+      isSignup ? name : undefined,
+      isSignup ? email : undefined
+    );
 
-      const ok = await firebaseLogin(
-        idToken,
-        isSignup ? name : undefined,
-        isSignup ? email : undefined
-      );
-
-      if (!ok) {
-        toast.error("Login failed on server.");
-        return;
-      }
-
-      const currentUser = useAuthStore.getState().user;
-      const isDefault =
-        currentUser?.name && /^User_\d+$/.test(currentUser.name);
-
-      if (isDefault) {
-        setName("");
-        setStep("setup-name");
-        toast.success("Almost there! Tell us your name.");
-        return;
-      }
-
-      toast.success(isSignup ? "Account created!" : "Welcome back!");
-      router.refresh();
-      router.push("/");
-    } catch (err: any) {
-      console.error("Firebase verify error:", err);
-      if (err?.code === "auth/invalid-verification-code") {
-        toast.error("Invalid OTP. Check and try again.");
-      } else if (err?.code === "auth/code-expired") {
-        toast.error("OTP expired. Please resend.");
-      } else {
-        toast.error(err?.message || "Invalid or expired OTP");
-      }
-    } finally {
-      setVerifyingOtp(false);
+    if (!success) {
+      toast.error("Invalid or expired OTP.");
+      return;
     }
+
+    const currentUser = useAuthStore.getState().user;
+    const isDefault =
+      currentUser?.name && /^User_\d+$/.test(currentUser.name);
+
+    if (isDefault) {
+      setName("");
+      setStep("setup-name");
+      toast.success("Almost there! Tell us your name.");
+      return;
+    }
+
+    toast.success(isSignup ? "Account created!" : "Welcome back!");
+    router.refresh();
+    router.push("/");
   };
 
   const handleSetupName = async () => {
@@ -229,14 +174,9 @@ export default function LoginPage() {
       </div>
     );
 
-  const busy = sendingOtp || isLoading || verifyingOtp;
-
   return (
     <div className="min-h-screen flex">
-      {/* Invisible reCAPTCHA container */}
-      <div id="recaptcha-container"></div>
-
-      {/* LEFT SIDE */}
+      {/* LEFT SIDE: Brand Banner */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-[#FF6B00] via-[#FF7A1A] to-[#FF8C42] overflow-hidden">
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-white/20 rounded-full blur-[140px] -translate-y-1/2 translate-x-1/3"></div>
         <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-[#3D1C00]/30 rounded-full blur-[140px] translate-y-1/2 -translate-x-1/3"></div>
@@ -278,7 +218,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* RIGHT SIDE */}
+      {/* RIGHT SIDE: Auth Forms */}
       <div className="w-full lg:w-1/2 flex items-center justify-center bg-slate-50 px-6 py-12 relative">
         <div className="absolute top-8 left-6 lg:hidden">
           <Link
@@ -394,10 +334,10 @@ export default function LoginPage() {
               )}
               <button
                 onClick={handleSendOtp}
-                disabled={busy}
+                disabled={isLoading}
                 className="w-full flex items-center justify-center gap-2 bg-[#FF6B00] hover:bg-[#E56000] text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-orange-500/30 hover:shadow-orange-500/50 mt-2 disabled:bg-slate-400"
               >
-                {sendingOtp ? "Sending..." : "Send OTP"}{" "}
+                {isLoading ? "Sending..." : "Send OTP"}{" "}
                 <ArrowRight className="w-4 h-4" />
               </button>
               {!isSignup && (
@@ -422,7 +362,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* OTP STEP */}
+          {/* OTP STEP: Single hidden input overlay for smooth typing/pasting */}
           {step === "otp" && (
             <div className="space-y-5">
               <div
@@ -462,12 +402,10 @@ export default function LoginPage() {
               </p>
               <button
                 onClick={handleVerifyOtp}
-                disabled={otpString.length !== 6 || busy}
+                disabled={otpString.length !== 6 || isLoading}
                 className="w-full bg-[#FF6B00] hover:bg-[#E56000] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2"
               >
-                {verifyingOtp || isLoading
-                  ? "Verifying..."
-                  : "Verify & Continue"}
+                {isLoading ? "Verifying..." : "Verify & Continue"}
               </button>
               <div className="flex justify-between text-xs">
                 <button
@@ -481,7 +419,7 @@ export default function LoginPage() {
                 </button>
                 <button
                   onClick={handleSendOtp}
-                  disabled={busy}
+                  disabled={isLoading}
                   className="text-[#FF6B00] font-semibold hover:underline disabled:opacity-50"
                 >
                   Resend OTP
@@ -541,7 +479,6 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* FORGOT OTP STEP */}
           {step === "forgot-otp" && (
             <div className="space-y-5">
               <div
