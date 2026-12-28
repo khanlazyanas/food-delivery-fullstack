@@ -12,7 +12,7 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
-// @desc    Send OTP via SMSLocal
+// @desc    Send OTP via Fast2SMS Quick SMS (route=q, no DLT required)
 // @route   POST /api/auth/send-otp
 export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -55,39 +55,37 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const smsLocalKey = process.env.SMSLOCAL_API_KEY;
-    const smsLocalSender = process.env.SMSLOCAL_SENDER || 'ALERTS';
-    const smsLocalRoute = process.env.SMSLOCAL_ROUTE || '1';
-    const smsLocalTemplateId = process.env.SMSLOCAL_TEMPLATE_ID || '';
+    const fast2SmsKey = process.env.FAST2SMS_API_KEY;
 
-    if (smsLocalKey) {
+    if (fast2SmsKey) {
       try {
-        // SMSLocal HTTP API (GET request with query parameters)
-        const params = new URLSearchParams({
-          key: smsLocalKey,
-          route: smsLocalRoute,
-          sender: smsLocalSender,
-          number: phone,
-          sms: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
-        });
+        // Fast2SMS Quick SMS API (route=q) — no DLT, no sender ID, no template
+        const smsResponse = await axios.post(
+          'https://www.fast2sms.com/dev/bulkV2',
+          {
+            route: 'q',
+            message: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
+            numbers: phone,
+          },
+          {
+            timeout: 10000,
+            headers: {
+              authorization: fast2SmsKey,
+              'Content-Type': 'application/json',
+            },
+          }
+        );
 
-        // Add DLT template ID only if configured
-        if (smsLocalTemplateId) {
-          params.append('templateid', smsLocalTemplateId);
+        console.log(`✅ Fast2SMS response for ${phone}:`, smsResponse.data);
+
+        // If Fast2SMS returns return=false, log the reason
+        if (smsResponse.data?.return === false) {
+          console.error('❌ Fast2SMS rejected:', smsResponse.data);
+          console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
         }
-
-        const smsResponse = await axios.get(
-          `https://app.smslocal.in/api/smsapi?${params.toString()}`,
-          { timeout: 8000 }
-        );
-
-        console.log(
-          `✅ SMSLocal API response for ${phone}:`,
-          smsResponse.data
-        );
       } catch (smsError: any) {
         console.error(
-          '❌ SMSLocal Failed:',
+          '❌ Fast2SMS Failed:',
           smsError.response?.data || smsError.message
         );
         console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
