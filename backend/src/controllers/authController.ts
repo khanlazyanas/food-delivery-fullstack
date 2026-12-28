@@ -56,34 +56,42 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
     }
 
     const smsLocalKey = process.env.SMSLOCAL_API_KEY;
+    const smsLocalSender = process.env.SMSLOCAL_SENDER || 'ALERTS';
+    const smsLocalRoute = process.env.SMSLOCAL_ROUTE || '1';
+    const smsLocalTemplateId = process.env.SMSLOCAL_TEMPLATE_ID || '';
 
     if (smsLocalKey) {
-      axios
-        .post(
-          'https://secure.smslocal.com/api/service/enterprise-service/external/sms',
-          {
-            from: 'SMSLOCAL',
-            to: phone,
-            content: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
-          },
-          {
-            timeout: 5000,
-            headers: {
-              Token: smsLocalKey,
-              'Content-Type': 'application/json',
-            },
-          }
-        )
-        .then(() => {
-          console.log(`✅ Real SMS sent to ${phone} via SMSLocal`);
-        })
-        .catch((smsError: any) => {
-          console.error(
-            '❌ SMSLocal Failed:',
-            smsError.response?.data || smsError.message
-          );
-          console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
+      try {
+        // SMSLocal HTTP API (GET request with query parameters)
+        const params = new URLSearchParams({
+          key: smsLocalKey,
+          route: smsLocalRoute,
+          sender: smsLocalSender,
+          number: phone,
+          sms: `Your FoodieHub OTP is ${otp}. Valid for 5 minutes.`,
         });
+
+        // Add DLT template ID only if configured
+        if (smsLocalTemplateId) {
+          params.append('templateid', smsLocalTemplateId);
+        }
+
+        const smsResponse = await axios.get(
+          `https://app.smslocal.in/api/smsapi?${params.toString()}`,
+          { timeout: 8000 }
+        );
+
+        console.log(
+          `✅ SMSLocal API response for ${phone}:`,
+          smsResponse.data
+        );
+      } catch (smsError: any) {
+        console.error(
+          '❌ SMSLocal Failed:',
+          smsError.response?.data || smsError.message
+        );
+        console.log(`\n🔥 FALLBACK OTP for ${phone}: ${otp}\n`);
+      }
     } else {
       console.log(`\n🔥 TEST OTP for ${phone}: ${otp}\n`);
     }
