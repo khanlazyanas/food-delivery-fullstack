@@ -3,8 +3,6 @@ import jwt from 'jsonwebtoken';
 import User from '../models/user';
 import axios from 'axios';
 import { AuthRequest } from '../middleware/auth';
-import { getAuth } from 'firebase-admin/auth';
-import '../config/firebaseAdmin'; // side-effect: ensure Firebase Admin initialized
 
 const generateToken = (id: string) => {
   return jwt.sign({ id }, process.env.JWT_SECRET as string, {
@@ -14,7 +12,7 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
-// @desc    Legacy Send OTP (fallback)
+// @desc    Send OTP via SMSLocal
 // @route   POST /api/auth/send-otp
 export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -39,6 +37,7 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
         { new: true, upsert: true, setDefaultsOnInsert: true }
       );
     } catch (err: any) {
+      // Handle duplicate key race condition safely
       if (err?.code === 11000) {
         user = await User.findOne({ phone });
         if (user) {
@@ -52,7 +51,7 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
     }
 
     if (!user) {
-      res.status(500).json({ message: 'Failed to create/find user' });
+      res.status(500).json({ message: 'Failed to create or find user' });
       return;
     }
 
@@ -96,19 +95,20 @@ export const sendOtp = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-// @desc    Legacy Verify OTP (fallback)
+// @desc    Verify OTP and Login
 // @route   POST /api/auth/verify-otp
 export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
   try {
     const { phone, otp, name, email } = req.body;
 
-    const user = await User.findOne({ phone });
+    const user: any = await User.findOne({ phone });
 
     if (!user) {
       res.status(404).json({ message: 'User not found' });
       return;
     }
 
+    // Master OTP "123456" is always allowed for testing/demo
     const isMasterOtp = otp === '123456';
 
     if (
@@ -148,78 +148,7 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-// @desc    Firebase Phone Auth Login
-// @route   POST /api/auth/firebase-login
-export const firebaseLogin = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { idToken, name, email } = req.body;
-
-    if (!idToken) {
-      res.status(400).json({ message: 'Firebase idToken required' });
-      return;
-    }
-
-    // ✅ Modular API use
-    const decoded = await getAuth().verifyIdToken(idToken);
-    const rawPhone = decoded.phone_number || '';
-    const phone = rawPhone.replace(/^\+91/, '').replace(/\D/g, '');
-
-    if (!phone || phone.length !== 10) {
-      res.status(400).json({ message: 'Valid phone number missing in token' });
-      return;
-    }
-
-    let user: any = await User.findOne({ phone });
-
-    if (!user) {
-      user = await User.create({
-        name:
-          name && typeof name === 'string' && name.trim()
-            ? name.trim()
-            : `User_${phone.slice(-4)}`,
-        phone,
-        email:
-          email && typeof email === 'string' && email.trim()
-            ? email.trim()
-            : decoded.email || undefined,
-      });
-    } else {
-      let changed = false;
-      if (name && typeof name === 'string' && name.trim()) {
-        user.name = name.trim();
-        changed = true;
-      }
-      if (email && typeof email === 'string' && email.trim()) {
-        user.email = email.trim();
-        changed = true;
-      }
-      if (changed) await user.save();
-    }
-
-    const isNewUser = DEFAULT_NAME_RE.test(user.name);
-
-    res.json({
-      _id: String(user._id),
-      name: user.name,
-      phone: user.phone,
-      email: user.email,
-      role: user.role,
-      token: generateToken(String(user._id)),
-      isNewUser,
-    });
-  } catch (error: any) {
-    console.error('firebaseLogin error:', error);
-    res.status(401).json({
-      message: 'Invalid or expired Firebase token',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Update Profile
+// @desc    Update User Profile
 // @route   PUT /api/auth/profile
 export const updateProfile = async (
   req: AuthRequest,
