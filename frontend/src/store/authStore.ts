@@ -24,8 +24,10 @@ type AuthStore = {
   token: string | null;
   isLoggedIn: boolean;
   isLoading: boolean;
-  firebaseLogin: (
-    idToken: string,
+  sendOtp: (phone: string) => Promise<boolean>;
+  verifyOtp: (
+    phone: string,
+    otp: string,
     name?: string,
     email?: string
   ) => Promise<boolean>;
@@ -42,17 +44,36 @@ export const useAuthStore = create<AuthStore>()(
       isLoggedIn: false,
       isLoading: false,
 
-      firebaseLogin: async (idToken, name, email) => {
+      sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          const payload: any = { idToken };
+          const config = { timeout: 60000 };
+          await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
+          return true;
+        } catch (error: any) {
+          console.error(
+            "Send OTP failed:",
+            error?.response?.status,
+            error?.response?.data || error.message
+          );
+          return false;
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      verifyOtp: async (phone, otp, name, email) => {
+        set({ isLoading: true });
+        try {
+          const config = { timeout: 60000 };
+          const payload: any = { phone, otp };
           if (name && name.trim()) payload.name = name.trim();
           if (email && email.trim()) payload.email = email.trim();
 
-          const res = await axios.post(
-            `${API_URL}/auth/firebase-login`,
+          const response = await axios.post(
+            `${API_URL}/auth/verify-otp`,
             payload,
-            { timeout: 60000 }
+            config
           );
 
           const {
@@ -62,7 +83,7 @@ export const useAuthStore = create<AuthStore>()(
             email: resEmail,
             role,
             token,
-          } = res.data;
+          } = response.data;
 
           set({
             user: {
@@ -79,7 +100,7 @@ export const useAuthStore = create<AuthStore>()(
           return true;
         } catch (error: any) {
           console.error(
-            "Firebase login failed:",
+            "Verify OTP failed:",
             error?.response?.status,
             error?.response?.data || error.message
           );
@@ -108,6 +129,7 @@ export const useAuthStore = create<AuthStore>()(
         const token = get().token;
         if (!currentUser) return;
 
+        // Optimistic UI update
         const merged = {
           ...currentUser,
           ...updates,
@@ -145,7 +167,7 @@ export const useAuthStore = create<AuthStore>()(
     }),
     {
       name: "foodiehub-auth",
-      version: 5,
+      version: 6,
       skipHydration: true,
       partialize: (state) => ({
         user: state.user,
