@@ -24,6 +24,8 @@ const userSchema: Schema = new Schema(
     firebaseUid: { type: String },
     role: {
       type: String,
+      lowercase: true,
+      trim: true,
       enum: ['customer', 'admin', 'driver'],
       default: 'customer',
     },
@@ -33,6 +35,13 @@ const userSchema: Schema = new Schema(
   },
   { timestamps: true }
 );
+
+// Purane database records me 'Admin' jaise capital role ko auto-lowercase karega
+userSchema.pre('validate', async function (this: any) {
+  if (typeof this.role === 'string') {
+    this.role = this.role.toLowerCase().trim();
+  }
+});
 
 // Sirf valid non-empty phone par uniqueness enforce karega
 userSchema.index(
