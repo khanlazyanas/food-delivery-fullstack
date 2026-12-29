@@ -176,6 +176,8 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex">
+      {/* Firebase Invisible reCAPTCHA Container */}
+      <div id="recaptcha-container" />
       {/* LEFT SIDE: Brand Banner */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-[#FF6B00] via-[#FF7A1A] to-[#FF8C42] overflow-hidden">
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-white/20 rounded-full blur-[140px] -translate-y-1/2 translate-x-1/3"></div>

@@ -1,10 +1,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import axios from "axios";
-
+import {
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+  ConfirmationResult,
+} from "firebase/auth";
+import { auth } from "@/lib/firebase";
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
 ).replace(/\/+$/, "");
+
+// Module-level variables (persist nahi honge)
+let confirmationResult: ConfirmationResult | null = null;
+let recaptchaVerifier: RecaptchaVerifier | null = null;
 
 export type User = {
   id: string;
@@ -47,15 +56,34 @@ export const useAuthStore = create<AuthStore>()(
       sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          const config = { timeout: 60000 };
-          await axios.post(`${API_URL}/auth/send-otp`, { phone }, config);
+          // Purana recaptcha clear karo (Resend OTP ke liye zaroori hai)
+          if (recaptchaVerifier) {
+            recaptchaVerifier.clear();
+            recaptchaVerifier = null;
+          }
+
+          recaptchaVerifier = new RecaptchaVerifier(
+            auth,
+            "recaptcha-container",
+            {
+              size: "invisible",
+            }
+          );
+
+          const formattedPhone = `+91${phone}`;
+          confirmationResult = await signInWithPhoneNumber(
+            auth,
+            formattedPhone,
+            recaptchaVerifier
+          );
+
           return true;
         } catch (error: any) {
-          console.error(
-            "Send OTP failed:",
-            error?.response?.status,
-            error?.response?.data || error.message
-          );
+          console.error("Firebase Send OTP failed:", error?.code, error?.message);
+          if (recaptchaVerifier) {
+            recaptchaVerifier.clear();
+            recaptchaVerifier = null;
+          }
           return false;
         } finally {
           set({ isLoading: false });
@@ -65,8 +93,18 @@ export const useAuthStore = create<AuthStore>()(
       verifyOtp: async (phone, otp, name, email) => {
         set({ isLoading: true });
         try {
+          if (!confirmationResult) {
+            console.error("No OTP session found. Please resend OTP.");
+            return false;
+          }
+
+          // 1. Firebase se OTP verify karo
+          const result = await confirmationResult.confirm(otp);
+          const idToken = await result.user.getIdToken();
+
+          // 2. Backend ko Firebase idToken bhejo (MongoDB + JWT ke liye)
           const config = { timeout: 60000 };
-          const payload: any = { phone, otp };
+          const payload: any = { idToken };
           if (name && name.trim()) payload.name = name.trim();
           if (email && email.trim()) payload.email = email.trim();
 
@@ -101,7 +139,7 @@ export const useAuthStore = create<AuthStore>()(
         } catch (error: any) {
           console.error(
             "Verify OTP failed:",
-            error?.response?.status,
+            error?.code || error?.response?.status,
             error?.response?.data || error.message
           );
           return false;
@@ -110,7 +148,10 @@ export const useAuthStore = create<AuthStore>()(
         }
       },
 
-      logout: () => set({ user: null, token: null, isLoggedIn: false }),
+      logout: () => {
+        confirmationResult = null;
+        set({ user: null, token: null, isLoggedIn: false });
+      },
 
       updateUser: (updates) => {
         const currentUser = get().user;
@@ -129,7 +170,6 @@ export const useAuthStore = create<AuthStore>()(
         const token = get().token;
         if (!currentUser) return;
 
-        // Optimistic UI update
         const merged = {
           ...currentUser,
           ...updates,
