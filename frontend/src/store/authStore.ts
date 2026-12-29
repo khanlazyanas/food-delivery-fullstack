@@ -7,6 +7,7 @@ import {
   ConfirmationResult,
 } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
 ).replace(/\/+$/, "");
@@ -14,6 +15,24 @@ const API_URL = (
 // Module-level variables (persist nahi honge)
 let confirmationResult: ConfirmationResult | null = null;
 let recaptchaVerifier: RecaptchaVerifier | null = null;
+
+// Purana reCAPTCHA safely clear + container reset karne ke liye helper
+const clearRecaptcha = () => {
+  if (recaptchaVerifier) {
+    try {
+      recaptchaVerifier.clear();
+    } catch {
+      // ignore cleanup errors
+    }
+    recaptchaVerifier = null;
+  }
+  if (typeof document !== "undefined") {
+    const container = document.getElementById("recaptcha-container");
+    if (container) {
+      container.innerHTML = "";
+    }
+  }
+};
 
 export type User = {
   id: string;
@@ -56,19 +75,21 @@ export const useAuthStore = create<AuthStore>()(
       sendOtp: async (phone) => {
         set({ isLoading: true });
         try {
-          // Purana recaptcha clear karo (Resend OTP ke liye zaroori hai)
-          if (recaptchaVerifier) {
-            recaptchaVerifier.clear();
-            recaptchaVerifier = null;
+          // Har attempt par purana session aur reCAPTCHA reset karo
+          confirmationResult = null;
+          clearRecaptcha();
+
+          const container = document.getElementById("recaptcha-container");
+          if (!container) {
+            throw new Error("recaptcha-container element not found");
           }
 
-          recaptchaVerifier = new RecaptchaVerifier(
-            auth,
-            "recaptcha-container",
-            {
-              size: "invisible",
-            }
-          );
+          const recaptchaNode = document.createElement("div");
+          container.appendChild(recaptchaNode);
+
+          recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaNode, {
+            size: "invisible",
+          });
 
           const formattedPhone = `+91${phone}`;
           confirmationResult = await signInWithPhoneNumber(
@@ -79,11 +100,12 @@ export const useAuthStore = create<AuthStore>()(
 
           return true;
         } catch (error: any) {
-          console.error("Firebase Send OTP failed:", error?.code, error?.message);
-          if (recaptchaVerifier) {
-            recaptchaVerifier.clear();
-            recaptchaVerifier = null;
-          }
+          console.error(
+            "Firebase Send OTP failed:",
+            error?.code,
+            error?.message
+          );
+          clearRecaptcha();
           return false;
         } finally {
           set({ isLoading: false });
@@ -135,6 +157,8 @@ export const useAuthStore = create<AuthStore>()(
             token,
             isLoggedIn: true,
           });
+          confirmationResult = null;
+          clearRecaptcha();
           return true;
         } catch (error: any) {
           console.error(
@@ -150,6 +174,7 @@ export const useAuthStore = create<AuthStore>()(
 
       logout: () => {
         confirmationResult = null;
+        clearRecaptcha();
         set({ user: null, token: null, isLoggedIn: false });
       },
 
