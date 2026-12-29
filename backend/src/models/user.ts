@@ -3,8 +3,10 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface IUser extends Document {
   id: string;
   name: string;
-  phone: string;
+  phone?: string;
   email?: string;
+  avatar?: string;
+  firebaseUid?: string;
   role: 'customer' | 'admin' | 'driver';
   address?: string;
   otp?: string;
@@ -16,9 +18,10 @@ export interface IUser extends Document {
 const userSchema: Schema = new Schema(
   {
     name: { type: String, required: true },
-    // ✅ Yahan se unique: true hata diya (warna standard phone_1 unique index banta hai)
-    phone: { type: String, required: true },
-    email: { type: String },
+    phone: { type: String, default: '' },
+    email: { type: String, lowercase: true, trim: true },
+    avatar: { type: String },
+    firebaseUid: { type: String },
     role: {
       type: String,
       enum: ['customer', 'admin', 'driver'],
@@ -31,7 +34,7 @@ const userSchema: Schema = new Schema(
   { timestamps: true }
 );
 
-// ✅ Sahi index: sirf valid non-empty phone par uniqueness enforce karega
+// Sirf valid non-empty phone par uniqueness enforce karega
 userSchema.index(
   { phone: 1 },
   {
@@ -40,6 +43,8 @@ userSchema.index(
     name: 'phone_unique_non_empty',
   }
 );
+
+userSchema.index({ email: 1 });
 
 const User = mongoose.model<IUser>('User', userSchema);
 

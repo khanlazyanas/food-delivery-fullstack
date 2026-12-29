@@ -12,7 +12,79 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
-// @desc    Verify Firebase ID Token and Login / Register User
+// @desc    Verify Firebase Google ID Token and Login / Register User
+// @route   POST /api/auth/google
+export const googleAuth = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { idToken } = req.body;
+
+    if (!idToken || typeof idToken !== 'string') {
+      res.status(400).json({ message: 'Firebase ID token is required' });
+      return;
+    }
+
+    // 1. Firebase Admin se Google token verify karo
+    const decodedToken = await firebaseAuth.verifyIdToken(idToken);
+    const email = decodedToken.email?.toLowerCase().trim();
+    const name = decodedToken.name?.trim();
+    const picture = decodedToken.picture;
+    const uid = decodedToken.uid;
+
+    if (!email) {
+      res.status(400).json({ message: 'Email not found in Google account' });
+      return;
+    }
+
+    // 2. MongoDB me user find ya create karo
+    let user: any = await User.findOne({
+      $or: [{ email }, { firebaseUid: uid }],
+    });
+
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      user = await User.create({
+        name: name || email.split('@')[0],
+        email,
+        avatar: picture || undefined,
+        firebaseUid: uid,
+        phone: '',
+      });
+    } else {
+      let updated = false;
+      if (!user.firebaseUid) {
+        user.firebaseUid = uid;
+        updated = true;
+      }
+      if (!user.avatar && picture) {
+        user.avatar = picture;
+        updated = true;
+      }
+      if (name && (!user.name || DEFAULT_NAME_RE.test(user.name))) {
+        user.name = name;
+        updated = true;
+      }
+      if (updated) await user.save();
+    }
+
+    res.json({
+      _id: String(user._id),
+      name: user.name,
+      phone: user.phone || '',
+      email: user.email || '',
+      avatar: user.avatar || '',
+      role: user.role,
+      token: generateToken(String(user._id)),
+      isNewUser,
+    });
+  } catch (error: any) {
+    console.error('googleAuth error:', error?.code || error?.message);
+    res.status(401).json({ message: 'Invalid or expired Google token' });
+  }
+};
+
+// @desc    Verify Firebase Phone ID Token and Login / Register User
 // @route   POST /api/auth/verify-otp
 export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -23,19 +95,16 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // 1. Firebase se token verify karo
     const decodedToken = await firebaseAuth.verifyIdToken(idToken);
-    const rawPhone = decodedToken.phone_number; // e.g., "+919876543210"
+    const rawPhone = decodedToken.phone_number;
 
     if (!rawPhone) {
       res.status(400).json({ message: 'Phone number not found in token' });
       return;
     }
 
-    // "+91" hata kar 10-digit number nikalo (MongoDB format match karne ke liye)
     const phone = rawPhone.replace(/^\+91/, '').slice(-10);
 
-    // 2. MongoDB me user find ya create karo
     let user: any = await User.findOne({ phone });
 
     if (!user) {
@@ -47,7 +116,7 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
             : `User_${phone.slice(-4)}`,
         email:
           email && typeof email === 'string' && email.trim()
-            ? email.trim()
+            ? email.trim().toLowerCase()
             : undefined,
       });
     } else {
@@ -57,7 +126,7 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
         updated = true;
       }
       if (email && typeof email === 'string' && email.trim()) {
-        user.email = email.trim();
+        user.email = email.trim().toLowerCase();
         updated = true;
       }
       if (updated) await user.save();
@@ -68,8 +137,9 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
     res.json({
       _id: String(user._id),
       name: user.name,
-      phone: user.phone,
-      email: user.email,
+      phone: user.phone || '',
+      email: user.email || '',
+      avatar: user.avatar || '',
       role: user.role,
       token: generateToken(String(user._id)),
       isNewUser,
@@ -93,7 +163,7 @@ export const updateProfile = async (
       return;
     }
 
-    const { name, email, address } = req.body;
+    const { name, email, phone, address } = req.body;
 
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim()) {
@@ -102,7 +172,30 @@ export const updateProfile = async (
       }
       user.name = name.trim();
     }
-    if (email !== undefined) user.email = email;
+
+    if (email !== undefined) {
+      user.email = typeof email === 'string' ? email.trim().toLowerCase() : email;
+    }
+
+    if (phone !== undefined && typeof phone === 'string') {
+      const cleanedPhone = phone.replace(/\D/g, '').slice(-10);
+      if (cleanedPhone && cleanedPhone.length !== 10) {
+        res.status(400).json({ message: 'Enter valid 10-digit phone number' });
+        return;
+      }
+      if (cleanedPhone) {
+        const existing = await User.findOne({
+          phone: cleanedPhone,
+          _id: { $ne: user._id },
+        });
+        if (existing) {
+          res.status(400).json({ message: 'Phone number already in use' });
+          return;
+        }
+      }
+      user.phone = cleanedPhone;
+    }
+
     if (address !== undefined) user.address = address;
 
     await user.save();
@@ -110,8 +203,9 @@ export const updateProfile = async (
     res.json({
       _id: String(user._id),
       name: user.name,
-      phone: user.phone,
-      email: user.email,
+      phone: user.phone || '',
+      email: user.email || '',
+      avatar: user.avatar || '',
       role: user.role,
       address: user.address,
     });
