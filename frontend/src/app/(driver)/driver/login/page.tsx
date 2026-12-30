@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Phone, Lock, ArrowRight, Truck } from "lucide-react";
 import { useDriverAuthStore } from "@/store/driverAuthStore";
 import toast from "react-hot-toast";
@@ -41,14 +42,26 @@ export default function DriverLoginPage() {
     }
   };
 
+  if (!mounted) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-6 text-slate-500">
+        Loading...
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col justify-center p-6 bg-white">
       <div className="text-center mb-10">
         <div className="w-20 h-20 bg-orange-100 text-[#FF6B00] rounded-full flex items-center justify-center mx-auto mb-4">
           <Truck className="w-10 h-10" />
         </div>
-        <h1 className="text-3xl font-black text-slate-900 tracking-tight">Driver Portal</h1>
-        <p className="text-slate-500 mt-2 font-medium">Login to start accepting jobs</p>
+        <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+          Driver Portal
+        </h1>
+        <p className="text-slate-500 mt-2 font-medium">
+          Login to start accepting jobs
+        </p>
       </div>
 
       <form onSubmit={handleLogin} className="space-y-4">
@@ -62,7 +75,9 @@ export default function DriverLoginPage() {
               type="tel"
               placeholder="9876543210"
               value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              onChange={(e) =>
+                setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+              }
               className="w-full pl-12 pr-4 py-4 rounded-xl bg-slate-50 text-slate-900 border border-slate-200 focus:border-[#FF6B00] focus:bg-white outline-none font-bold text-lg"
             />
           </div>
@@ -78,7 +93,9 @@ export default function DriverLoginPage() {
               type="password"
               placeholder="••••"
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              onChange={(e) =>
+                setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
               className="w-full pl-12 pr-4 py-4 rounded-xl bg-slate-50 text-slate-900 border border-slate-200 focus:border-[#FF6B00] focus:bg-white outline-none font-bold text-lg tracking-widest"
             />
           </div>
@@ -97,6 +114,15 @@ export default function DriverLoginPage() {
       <p className="text-center text-xs text-slate-400 mt-8">
         Forgot PIN? Contact Admin.
       </p>
+
+      <div className="text-center mt-4">
+        <Link
+          href="/"
+          className="text-xs font-bold text-slate-500 hover:text-[#FF6B00] transition-colors"
+        >
+          ← Back to main website
+        </Link>
+      </div>
     </div>
   );
 }

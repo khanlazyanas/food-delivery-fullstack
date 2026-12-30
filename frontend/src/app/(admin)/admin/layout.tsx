@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { usePathname } from "next/navigation";
+import { useState, useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -22,7 +22,9 @@ import {
   PieChart,
   Menu,
   X,
+  ShieldAlert,
 } from "lucide-react";
+import { useAuthStore } from "@/store/authStore";
 
 export default function AdminLayout({
   children,
@@ -30,7 +32,56 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+
+  const user = useAuthStore((state) => state.user);
+  const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const logout = useAuthStore((state) => state.logout);
+
+  useEffect(() => {
+    useAuthStore.persist.rehydrate();
+    setMounted(true);
+  }, []);
+
+  // Redirect non-admin users to login page
+  useEffect(() => {
+    if (!mounted) return;
+    if (!isLoggedIn || !user || user.role !== "admin") {
+      router.replace("/login");
+    }
+  }, [mounted, isLoggedIn, user, router]);
+
+  // Show loading state until auth hydration is complete
+  if (!mounted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-500 font-semibold">
+        Checking admin access...
+      </div>
+    );
+  }
+
+  // Block render if not authorized as admin
+  if (!isLoggedIn || !user || user.role !== "admin") {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 p-6 text-center">
+        <div className="w-16 h-16 rounded-full bg-red-100 text-red-600 flex items-center justify-center mb-4">
+          <ShieldAlert className="w-8 h-8" />
+        </div>
+        <h1 className="text-2xl font-black text-slate-900">Admin Access Required</h1>
+        <p className="text-slate-500 mt-1 text-sm">
+          You do not have permission to view this page. Redirecting to login...
+        </p>
+        <Link
+          href="/login"
+          className="mt-6 bg-[#FF6B00] hover:bg-[#E56000] text-white font-bold px-6 py-3 rounded-xl transition-all"
+        >
+          Go to Login
+        </Link>
+      </div>
+    );
+  }
 
   const navItems = [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -50,9 +101,13 @@ export default function AdminLayout({
     { href: "/admin/settings", label: "Settings", icon: Settings },
   ];
 
+  const handleAdminExit = () => {
+    logout();
+    router.push("/login");
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-100 flex-col md:flex-row">
-      
       {/* ================= MOBILE HEADER ================= */}
       <div className="md:hidden flex items-center justify-between bg-slate-900 text-white p-4 sticky top-0 z-40 shadow-md">
         <Link href="/" className="flex items-center gap-2">
@@ -101,7 +156,7 @@ export default function AdminLayout({
               </div>
             </div>
           </Link>
-          
+
           {/* Mobile Close Button inside Sidebar */}
           <div className="md:hidden flex items-center justify-between w-full">
             <div className="flex items-center gap-2">
@@ -127,7 +182,7 @@ export default function AdminLayout({
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setIsSidebarOpen(false)} // Close menu on click (mobile)
+                onClick={() => setIsSidebarOpen(false)}
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${
                   isActive
                     ? "bg-[#FF6B00] text-white shadow-md shadow-orange-500/20"
@@ -142,22 +197,19 @@ export default function AdminLayout({
         </nav>
 
         <div className="p-4 border-t border-slate-800/80">
-          <Link
-            href="/"
-            className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-red-500/10 hover:text-red-500 transition-colors"
+          <button
+            onClick={handleAdminExit}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-red-500/10 hover:text-red-500 transition-colors"
           >
             <LogOut className="w-5 h-5" />
             Exit Admin
-          </Link>
+          </button>
         </div>
       </aside>
 
       {/* ================= MAIN CONTENT ================= */}
       <main className="flex-1 p-4 md:p-8 overflow-auto w-full">
-        {/* Max width wrapper to prevent overly stretched content on big screens */}
-        <div className="max-w-7xl mx-auto">
-          {children}
-        </div>
+        <div className="max-w-7xl mx-auto">{children}</div>
       </main>
     </div>
   );
