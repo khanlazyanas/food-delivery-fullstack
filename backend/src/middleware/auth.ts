@@ -33,3 +33,29 @@ export const protect = async (
     res.status(401).json({ message: 'Not authorized, token failed' });
   }
 };
+
+// Admin-only guard
+export const adminOnly = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): void => {
+  if (!req.user || req.user.role !== 'admin') {
+    res.status(403).json({ message: 'Access denied: Admin only' });
+    return;
+  }
+  next();
+};
+
+// Driver-only guard
+export const driverOnly = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): void => {
+  if (!req.user || req.user.role !== 'driver') {
+    res.status(403).json({ message: 'Access denied: Driver only' });
+    return;
+  }
+  next();
+};
