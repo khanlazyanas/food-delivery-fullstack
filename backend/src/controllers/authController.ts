@@ -12,6 +12,11 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
+// 👇 Apne Admin Google account(s) ke emails yahan daalo (comma se multiple bhi daal sakte ho)
+const ADMIN_EMAILS = [
+  "anaskhan995620@gmail.com", // <-- Yahan apna Google email daalo
+];
+
 // @desc    Verify Firebase Google ID Token and Login / Register User
 // @route   POST /api/auth/google
 export const googleAuth = async (req: Request, res: Response): Promise<void> => {
@@ -35,6 +40,8 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    const isAdminEmail = ADMIN_EMAILS.map((e) => e.toLowerCase().trim()).includes(email);
+
     // 2. MongoDB me user find ya create karo
     let user: any = await User.findOne({
       $or: [{ email }, { firebaseUid: uid }],
@@ -50,6 +57,7 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
         avatar: picture || undefined,
         firebaseUid: uid,
         phone: '',
+        role: isAdminEmail ? 'admin' : 'customer', // 👈 Auto-admin if email matches
       });
     } else {
       let updated = false;
@@ -63,6 +71,11 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       }
       if (name && (!user.name || DEFAULT_NAME_RE.test(user.name))) {
         user.name = name;
+        updated = true;
+      }
+      // 👇 Agar pehle se bana hua user whitelisted admin email se login kare to role update kar do
+      if (isAdminEmail && user.role !== 'admin') {
+        user.role = 'admin';
         updated = true;
       }
       if (updated) await user.save();
