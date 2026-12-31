@@ -53,25 +53,32 @@ export default function AdminCustomersPage() {
 
   const [mounted, setMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerData | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerData | null>(
+    null
+  );
 
   useEffect(() => {
-  setMounted(true);
-}, []);
+    setMounted(true);
+  }, []);
 
-  // Combine all data into unique customers
+  // Combine all data into unique customers with safe fallbacks
   const customers = useMemo(() => {
     if (!mounted) return [];
-    
+
     const customerMap = new Map<string, CustomerData>();
 
-    const getCustomer = (name: string, phone: string, email?: string) => {
-      if (!customerMap.has(phone)) {
-        customerMap.set(phone, {
-          id: phone,
-          name,
-          phone,
-          email,
+    const getCustomer = (name?: string, phone?: string, email?: string) => {
+      const safeName = name && name.trim() ? name.trim() : "Guest";
+      const safePhone =
+        phone && phone.trim() ? phone.trim() : `Guest-${safeName.toLowerCase()}`;
+      const key = safePhone;
+
+      if (!customerMap.has(key)) {
+        customerMap.set(key, {
+          id: key,
+          name: safeName,
+          phone: safePhone,
+          email: email || undefined,
           totalSpent: 0,
           totalOrders: 0,
           totalBookings: 0,
@@ -82,10 +89,11 @@ export default function AdminCustomersPage() {
           activities: [],
         });
       }
-      return customerMap.get(phone)!;
+      return customerMap.get(key)!;
     };
 
-    const updateLastActive = (c: CustomerData, dateStr: string) => {
+    const updateLastActive = (c: CustomerData, dateStr?: string) => {
+      if (!dateStr) return;
       if (new Date(dateStr) > new Date(c.lastActive)) {
         c.lastActive = dateStr;
       }
@@ -93,82 +101,94 @@ export default function AdminCustomersPage() {
 
     // 1. Process Orders
     orders.forEach((o) => {
-      const c = getCustomer(o.customer.name, o.customer.phone);
+      const cust = o.customer;
+      if (!cust) return;
+      const c = getCustomer(cust.name, cust.phone);
       c.totalOrders += 1;
-      if (o.status !== "cancelled") c.totalSpent += o.total;
+      if (o.status !== "cancelled") c.totalSpent += o.total || 0;
       updateLastActive(c, o.createdAt);
       c.activities.push({
         type: "Food Order",
         title: `Order #${o.id}`,
         date: o.createdAt,
-        amount: o.total,
+        amount: o.total || 0,
         link: `/order-success/${o.id}`,
       });
     });
 
     // 2. Process Bookings
     bookings.forEach((b) => {
-      const c = getCustomer(b.customer.name, b.customer.phone, b.customer.email);
+      const cust = (b as any).customer;
+      if (!cust) return;
+      const c = getCustomer(cust.name, cust.phone, cust.email);
       c.totalBookings += 1;
-      if (b.status !== "cancelled") c.totalSpent += b.advancePaid;
+      if (b.status !== "cancelled") c.totalSpent += b.advancePaid || 0;
       updateLastActive(c, b.createdAt);
       c.activities.push({
         type: "Table Booking",
         title: `Table for ${b.guests} guests`,
         date: b.createdAt,
-        amount: b.advancePaid,
+        amount: b.advancePaid || 0,
         link: `/table-booking/${b.id}`,
       });
     });
 
     // 3. Process Trips
     trips.forEach((t) => {
-      const c = getCustomer(t.customer.name, t.customer.phone, t.customer.email);
+      const cust = t.customer;
+      if (!cust) return;
+      const c = getCustomer(cust.name, cust.phone, cust.email);
       c.totalTrips += 1;
-      if (t.status !== "cancelled") c.totalSpent += t.serviceCharges;
+      if (t.status !== "cancelled") c.totalSpent += t.serviceCharges || 0;
       updateLastActive(c, t.createdAt);
       c.activities.push({
         type: "Pick & Drop",
-        title: `Trip to ${t.returnLocation}`,
+        title: `Trip to ${t.returnLocation || "Destination"}`,
         date: t.createdAt,
-        amount: t.serviceCharges,
+        amount: t.serviceCharges || 0,
         link: `/my-trips/${t.id}`,
       });
     });
 
     // 4. Process Tickets
     tickets.forEach((t) => {
-      const c = getCustomer(t.customer.name, t.customer.phone, t.customer.email);
+      const cust = t.customer;
+      if (!cust) return;
+      const c = getCustomer(cust.name, cust.phone, cust.email);
       c.totalTickets += 1;
-      if (t.status !== "cancelled") c.totalSpent += t.advancePaid;
+      if (t.status !== "cancelled") c.totalSpent += t.advancePaid || 0;
       updateLastActive(c, t.createdAt);
       c.activities.push({
         type: "Event Ticket",
-        title: `${t.eventName} (${t.chairNumbers.length} seats)`,
+        title: `${t.eventName || "Event"} (${t.chairNumbers?.length || 1} seats)`,
         date: t.createdAt,
-        amount: t.advancePaid,
+        amount: t.advancePaid || 0,
         link: `/my-tickets/${t.id}`,
       });
     });
 
     // 5. Process Celebrations
-    celebrations.forEach((c) => {
-      const cust = getCustomer(c.customer.name, c.customer.phone, c.customer.email);
-      cust.totalCelebrations += 1;
-      if (c.status !== "cancelled") cust.totalSpent += c.advancePaid;
-      updateLastActive(cust, c.createdAt);
-      cust.activities.push({
+    celebrations.forEach((cData) => {
+      const cust = cData.customer;
+      if (!cust) return;
+      const custRec = getCustomer(cust.name, cust.phone, cust.email);
+      custRec.totalCelebrations += 1;
+      if (cData.status !== "cancelled") custRec.totalSpent += cData.advancePaid || 0;
+      updateLastActive(custRec, cData.createdAt);
+      custRec.activities.push({
         type: "Celebration",
-        title: `${c.occasion} for ${c.celebrantName}`,
-        date: c.createdAt,
-        amount: c.advancePaid,
-        link: `/celebration-success/${c.id}`,
+        title: `${cData.occasion || "Event"} for ${cData.celebrantName || "Guest"}`,
+        date: cData.createdAt,
+        amount: cData.advancePaid || 0,
+        link: `/celebration-success/${cData.id}`,
       });
     });
 
     const arr = Array.from(customerMap.values());
-    arr.forEach(c => {
-      c.activities.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    arr.forEach((c) => {
+      c.activities.sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
     });
 
     return arr.sort((a, b) => b.totalSpent - a.totalSpent);
@@ -177,8 +197,8 @@ export default function AdminCustomersPage() {
   // Search Filter
   const filteredCustomers = customers.filter(
     (c) =>
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.phone.includes(searchQuery)
+      (c.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (c.phone || "").includes(searchQuery)
   );
 
   // Stats
@@ -215,7 +235,9 @@ export default function AdminCustomersPage() {
               Total Customers
             </span>
           </div>
-          <div className="text-2xl font-black text-slate-900">{customers.length}</div>
+          <div className="text-2xl font-black text-slate-900">
+            {customers.length}
+          </div>
         </div>
 
         <div className="bg-white rounded-2xl p-4 md:p-5 border border-slate-100 shadow-sm">
@@ -242,7 +264,9 @@ export default function AdminCustomersPage() {
             </span>
           </div>
           <div className="text-2xl font-black text-slate-900">{vipCount}</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">Spent &gt; ₹2000</div>
+          <div className="text-[10px] text-slate-500 mt-0.5">
+            Spent &gt; ₹2000
+          </div>
         </div>
       </div>
 
@@ -260,7 +284,7 @@ export default function AdminCustomersPage() {
         </div>
       </div>
 
-      {/* Customers List - Responsive Layout */}
+      {/* Customers List */}
       {filteredCustomers.length === 0 ? (
         <div className="text-center py-20 bg-white rounded-2xl border border-slate-100">
           <User className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -279,36 +303,72 @@ export default function AdminCustomersPage() {
           {/* List Items */}
           <div className="divide-y divide-slate-100">
             {filteredCustomers.map((cust) => (
-              <div key={cust.id} className="grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 p-4 md:px-5 items-center hover:bg-slate-50/50 transition-colors">
-                
+              <div
+                key={cust.id}
+                className="grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 p-4 md:px-5 items-center hover:bg-slate-50/50 transition-colors"
+              >
                 {/* Customer Info */}
                 <div className="md:col-span-4 flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#FF6B00] to-[#E56000] text-white flex items-center justify-center font-black flex-shrink-0 shadow-sm">
-                    {cust.name.charAt(0).toUpperCase()}
+                    {(cust.name || "G").charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <div className="font-bold text-slate-900 truncate">{cust.name}</div>
-                    <div className="text-xs text-slate-500 md:hidden">{cust.phone}</div>
+                    <div className="font-bold text-slate-900 truncate">
+                      {cust.name}
+                    </div>
+                    <div className="text-xs text-slate-500 md:hidden">
+                      {cust.phone}
+                    </div>
                   </div>
                 </div>
 
                 {/* Contact (Desktop Only) */}
                 <div className="hidden md:block md:col-span-3">
-                  <div className="text-sm font-semibold text-slate-700">{cust.phone}</div>
-                  <div className="text-xs text-slate-500 truncate">{cust.email || "No email"}</div>
+                  <div className="text-sm font-semibold text-slate-700">
+                    {cust.phone}
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">
+                    {cust.email || "No email"}
+                  </div>
                 </div>
 
                 {/* Activity Badges */}
                 <div className="md:col-span-3 flex flex-wrap gap-1 mt-1 md:mt-0">
-                  {cust.totalOrders > 0 && <span className="text-[9px] md:text-[10px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">{cust.totalOrders} Orders</span>}
-                  {cust.totalBookings > 0 && <span className="text-[9px] md:text-[10px] font-bold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">{cust.totalBookings} Bookings</span>}
-                  {cust.totalTrips > 0 && <span className="text-[9px] md:text-[10px] font-bold bg-teal-100 text-teal-700 px-1.5 py-0.5 rounded">{cust.totalTrips} Trips</span>}
-                  {cust.totalTickets > 0 && <span className="text-[9px] md:text-[10px] font-bold bg-pink-100 text-pink-700 px-1.5 py-0.5 rounded">{cust.totalTickets} Tickets</span>}
-                  {cust.totalCelebrations > 0 && <span className="text-[9px] md:text-[10px] font-bold bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded">{cust.totalCelebrations} Events</span>}
-                  
-                  {cust.totalOrders === 0 && cust.totalBookings === 0 && cust.totalTrips === 0 && cust.totalTickets === 0 && cust.totalCelebrations === 0 && (
-                    <span className="text-xs text-slate-400">No activity</span>
+                  {cust.totalOrders > 0 && (
+                    <span className="text-[9px] md:text-[10px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">
+                      {cust.totalOrders} Orders
+                    </span>
                   )}
+                  {cust.totalBookings > 0 && (
+                    <span className="text-[9px] md:text-[10px] font-bold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">
+                      {cust.totalBookings} Bookings
+                    </span>
+                  )}
+                  {cust.totalTrips > 0 && (
+                    <span className="text-[9px] md:text-[10px] font-bold bg-teal-100 text-teal-700 px-1.5 py-0.5 rounded">
+                      {cust.totalTrips} Trips
+                    </span>
+                  )}
+                  {cust.totalTickets > 0 && (
+                    <span className="text-[9px] md:text-[10px] font-bold bg-pink-100 text-pink-700 px-1.5 py-0.5 rounded">
+                      {cust.totalTickets} Tickets
+                    </span>
+                  )}
+                  {cust.totalCelebrations > 0 && (
+                    <span className="text-[9px] md:text-[10px] font-bold bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded">
+                      {cust.totalCelebrations} Events
+                    </span>
+                  )}
+
+                  {cust.totalOrders === 0 &&
+                    cust.totalBookings === 0 &&
+                    cust.totalTrips === 0 &&
+                    cust.totalTickets === 0 &&
+                    cust.totalCelebrations === 0 && (
+                      <span className="text-xs text-slate-400">
+                        No activity
+                      </span>
+                    )}
                 </div>
 
                 {/* Spent & Action */}
@@ -323,7 +383,6 @@ export default function AdminCustomersPage() {
                     View <ChevronRight className="w-3 h-3" />
                   </button>
                 </div>
-
               </div>
             ))}
           </div>
@@ -344,14 +403,20 @@ export default function AdminCustomersPage() {
             <div className="flex justify-between items-start p-4 md:p-6 border-b border-slate-100 sticky top-0 bg-white z-10">
               <div className="flex items-center gap-3 md:gap-4">
                 <div className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-gradient-to-br from-[#FF6B00] to-[#E56000] text-white flex items-center justify-center font-black text-lg md:text-xl shadow-lg flex-shrink-0">
-                  {selectedCustomer.name.charAt(0).toUpperCase()}
+                  {(selectedCustomer.name || "G").charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-lg md:text-xl font-black text-slate-900 truncate">{selectedCustomer.name}</h2>
+                  <h2 className="text-lg md:text-xl font-black text-slate-900 truncate">
+                    {selectedCustomer.name}
+                  </h2>
                   <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-3 text-[10px] md:text-xs text-slate-500 mt-1">
-                    <span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {selectedCustomer.phone}</span>
+                    <span className="flex items-center gap-1">
+                      <Phone className="w-3 h-3" /> {selectedCustomer.phone}
+                    </span>
                     {selectedCustomer.email && (
-                      <span className="flex items-center gap-1 truncate"><Mail className="w-3 h-3" /> {selectedCustomer.email}</span>
+                      <span className="flex items-center gap-1 truncate">
+                        <Mail className="w-3 h-3" /> {selectedCustomer.email}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -368,13 +433,22 @@ export default function AdminCustomersPage() {
               {/* Summary */}
               <div className="grid grid-cols-2 gap-3 md:gap-4 mb-6">
                 <div className="bg-slate-50 rounded-xl p-3 md:p-4 border border-slate-100">
-                  <div className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Total Spent</div>
-                  <div className="text-xl md:text-2xl font-black text-[#FF6B00]">₹{selectedCustomer.totalSpent.toLocaleString("en-IN")}</div>
+                  <div className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Total Spent
+                  </div>
+                  <div className="text-xl md:text-2xl font-black text-[#FF6B00]">
+                    ₹{selectedCustomer.totalSpent.toLocaleString("en-IN")}
+                  </div>
                 </div>
                 <div className="bg-slate-50 rounded-xl p-3 md:p-4 border border-slate-100">
-                  <div className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Last Active</div>
+                  <div className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Last Active
+                  </div>
                   <div className="text-xs md:text-sm font-bold text-slate-900 mt-1">
-                    {new Date(selectedCustomer.lastActive).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                    {new Date(selectedCustomer.lastActive).toLocaleDateString(
+                      "en-IN",
+                      { day: "numeric", month: "short", year: "numeric" }
+                    )}
                   </div>
                 </div>
               </div>
@@ -388,24 +462,48 @@ export default function AdminCustomersPage() {
               ) : (
                 <div className="space-y-3">
                   {selectedCustomer.activities.map((act, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-2.5 md:p-3 rounded-xl border border-slate-100 hover:bg-slate-50 transition-colors gap-2">
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between p-2.5 md:p-3 rounded-xl border border-slate-100 hover:bg-slate-50 transition-colors gap-2"
+                    >
                       <div className="flex items-center gap-2 md:gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center flex-shrink-0">
-                          {act.type === "Food Order" && <ShoppingBag className="w-4 h-4 text-[#FF6B00]" />}
-                          {act.type === "Table Booking" && <CalendarDays className="w-4 h-4 text-[#FF6B00]" />}
-                          {act.type === "Pick & Drop" && <Car className="w-4 h-4 text-[#FF6B00]" />}
-                          {act.type === "Event Ticket" && <Ticket className="w-4 h-4 text-[#FF6B00]" />}
-                          {act.type === "Celebration" && <Cake className="w-4 h-4 text-[#FF6B00]" />}
+                          {act.type === "Food Order" && (
+                            <ShoppingBag className="w-4 h-4 text-[#FF6B00]" />
+                          )}
+                          {act.type === "Table Booking" && (
+                            <CalendarDays className="w-4 h-4 text-[#FF6B00]" />
+                          )}
+                          {act.type === "Pick & Drop" && (
+                            <Car className="w-4 h-4 text-[#FF6B00]" />
+                          )}
+                          {act.type === "Event Ticket" && (
+                            <Ticket className="w-4 h-4 text-[#FF6B00]" />
+                          )}
+                          {act.type === "Celebration" && (
+                            <Cake className="w-4 h-4 text-[#FF6B00]" />
+                          )}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs md:text-sm font-bold text-slate-900 truncate">{act.type}</div>
-                          <div className="text-[10px] md:text-xs text-slate-500 truncate">{act.title}</div>
+                          <div className="text-xs md:text-sm font-bold text-slate-900 truncate">
+                            {act.type}
+                          </div>
+                          <div className="text-[10px] md:text-xs text-slate-500 truncate">
+                            {act.title}
+                          </div>
                         </div>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <div className="text-xs md:text-sm font-bold text-slate-900">₹{act.amount}</div>
+                        <div className="text-xs md:text-sm font-bold text-slate-900">
+                          ₹{act.amount}
+                        </div>
                         <div className="text-[9px] md:text-[10px] text-slate-500">
-                          {new Date(act.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                          {act.date
+                            ? new Date(act.date).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                              })
+                            : "—"}
                         </div>
                       </div>
                     </div>
