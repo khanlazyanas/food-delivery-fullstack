@@ -39,7 +39,6 @@ export default function AdminLayout({
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const logout = useAuthStore((state) => state.logout);
 
-  // ✅ Wait for hydration to complete before checking auth
   useEffect(() => {
     const hydrate = async () => {
       await useAuthStore.persist.rehydrate();
@@ -48,7 +47,6 @@ export default function AdminLayout({
     hydrate();
   }, []);
 
-  // ✅ Redirect using window.location to avoid Next.js client router crash
   useEffect(() => {
     if (!mounted) return;
     if (!isLoggedIn || !user || user.role !== "admin") {
@@ -56,7 +54,6 @@ export default function AdminLayout({
     }
   }, [mounted, isLoggedIn, user]);
 
-  // Show loading until hydration finishes
   if (!mounted) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-500 font-semibold">
@@ -65,7 +62,6 @@ export default function AdminLayout({
     );
   }
 
-  // Block render if not authorized (will redirect above)
   if (!isLoggedIn || !user || user.role !== "admin") {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 p-6 text-center">
@@ -111,9 +107,107 @@ export default function AdminLayout({
 
   return (
     <div className="flex min-h-screen bg-slate-100 flex-col md:flex-row">
-      {/* ... baaki layout same rahega ... */}
-      {/* (Maine sirf upar wala guard part change kiya hai, baaki sidebar/header code bilkul pehle jaisa hi rahega) */}
-      {/* Aap original file me se baaki JSX yahan paste kar sakte ho, ya maine jo pehle diya tha wahi use karo */}
+      {/* ================= MOBILE HEADER ================= */}
+      <div className="md:hidden flex items-center justify-between bg-slate-900 text-white p-4 sticky top-0 z-40 shadow-md">
+        <Link href="/" className="flex items-center gap-2">
+          <div className="w-8 h-8 bg-gradient-to-br from-[#FF6B00] to-[#E56000] rounded-lg flex items-center justify-center shadow-lg shadow-orange-500/20">
+            <UtensilsCrossed className="w-4 h-4 text-white" />
+          </div>
+          <span className="text-xl font-black tracking-tight">
+            Foodie<span className="text-[#FF6B00]">Hub.</span>
+          </span>
+        </Link>
+        <button
+          onClick={() => setIsSidebarOpen(true)}
+          className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-white transition-colors"
+          aria-label="Open Menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* ================= SIDEBAR OVERLAY (Mobile) ================= */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 md:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+        ></div>
+      )}
+
+      {/* ================= SIDEBAR ================= */}
+      <aside
+        className={`fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-slate-900 text-white flex flex-col transition-transform duration-300 ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+        }`}
+      >
+        <div className="p-5 border-b border-slate-800/80 flex items-center justify-between">
+          <Link href="/" className="items-center gap-3 group hidden md:flex">
+            <div className="w-10 h-10 bg-gradient-to-br from-[#FF6B00] to-[#E56000] rounded-xl flex items-center justify-center shadow-lg shadow-orange-500/20 group-hover:scale-105 transition-transform">
+              <UtensilsCrossed className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <div className="text-xl font-black tracking-tight leading-none">
+                Foodie<span className="text-[#FF6B00]">Hub.</span>
+              </div>
+              <div className="text-[9px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">
+                Admin Portal
+              </div>
+            </div>
+          </Link>
+
+          <div className="md:hidden flex items-center justify-between w-full">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-[#FF6B00] rounded-lg flex items-center justify-center">
+                <UtensilsCrossed className="w-4 h-4 text-white" />
+              </div>
+              <span className="text-lg font-black tracking-tight">Menu</span>
+            </div>
+            <button
+              onClick={() => setIsSidebarOpen(false)}
+              className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-white transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setIsSidebarOpen(false)}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${
+                  isActive
+                    ? "bg-[#FF6B00] text-white shadow-md shadow-orange-500/20"
+                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-800/80">
+          <button
+            onClick={handleAdminExit}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-red-500/10 hover:text-red-500 transition-colors"
+          >
+            <LogOut className="w-5 h-5" />
+            Exit Admin
+          </button>
+        </div>
+      </aside>
+
+      {/* ================= MAIN CONTENT ================= */}
+      <main className="flex-1 p-4 md:p-8 overflow-auto w-full">
+        <div className="max-w-7xl mx-auto">{children}</div>
+      </main>
     </div>
   );
 }
