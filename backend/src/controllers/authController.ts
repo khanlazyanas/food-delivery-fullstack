@@ -12,10 +12,11 @@ const generateToken = (id: string) => {
 
 const DEFAULT_NAME_RE = /^User_\d+$/;
 
-// 👇 Apne Admin Google account(s) ke emails yahan daalo (comma se multiple bhi daal sakte ho)
-const ADMIN_EMAILS = [
-  "anaskhan995620@gmail.com", // <-- Yahan apna Google email daalo
-];
+// Parse comma-separated admin emails from environment variables
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
 
 // @desc    Verify Firebase Google ID Token and Login / Register User
 // @route   POST /api/auth/google
@@ -28,7 +29,7 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    // 1. Firebase Admin se Google token verify karo
+    // 1. Verify Google token via Firebase Admin
     const decodedToken = await firebaseAuth.verifyIdToken(idToken);
     const email = decodedToken.email?.toLowerCase().trim();
     const name = decodedToken.name?.trim();
@@ -40,9 +41,9 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const isAdminEmail = ADMIN_EMAILS.map((e) => e.toLowerCase().trim()).includes(email);
+    const isAdminEmail = ADMIN_EMAILS.includes(email);
 
-    // 2. MongoDB me user find ya create karo
+    // 2. Find or create user in MongoDB
     let user: any = await User.findOne({
       $or: [{ email }, { firebaseUid: uid }],
     });
@@ -57,7 +58,7 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
         avatar: picture || undefined,
         firebaseUid: uid,
         phone: '',
-        role: isAdminEmail ? 'admin' : 'customer', // 👈 Auto-admin if email matches
+        role: isAdminEmail ? 'admin' : 'customer', // Auto-admin if email matches env list
       });
     } else {
       let updated = false;
@@ -73,7 +74,7 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
         user.name = name;
         updated = true;
       }
-      // 👇 Agar pehle se bana hua user whitelisted admin email se login kare to role update kar do
+      // Promote existing user to admin if email is in env whitelist
       if (isAdminEmail && user.role !== 'admin') {
         user.role = 'admin';
         updated = true;
