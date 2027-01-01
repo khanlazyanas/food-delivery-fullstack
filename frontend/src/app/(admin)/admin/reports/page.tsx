@@ -75,7 +75,6 @@ export default function AdminReportsPage() {
     let codCount = 0;
     const uniqueCustomers = new Set<string>();
 
-    // Year-safe date buckets (key = YYYY-MM-DD)
     const dateMap: Record<
       string,
       { key: string; date: string; revenue: number; orders: number }
@@ -95,89 +94,113 @@ export default function AdminReportsPage() {
       return dateMap[key];
     };
 
-    // ================= ORDERS =================
-    orders.forEach((o) => {
+    // Process Food Orders
+    orders.forEach((o: any) => {
+      if (!o) return;
+      const total = Number(o.total) || 0;
       if (o.status !== "cancelled") {
-        totalRevenue += o.total;
-        if (o.paymentStatus === "pending") totalPending += o.total;
-        if (o.paymentStatus === "refunded") totalRefunded += o.total;
+        totalRevenue += total;
+        if (o.paymentStatus === "pending") totalPending += total;
+        if (o.paymentStatus === "refunded") totalRefunded += total;
         if (o.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
-      uniqueCustomers.add(o.customer.phone);
 
-      const bkt = ensureBucket(new Date(o.createdAt));
+      const custKey = o.customer?.phone || o.customer?.name || "unknown";
+      uniqueCustomers.add(custKey);
+
+      const bkt = ensureBucket(new Date(o.createdAt || Date.now()));
       if (bkt) {
-        if (o.status !== "cancelled") bkt.revenue += o.total;
+        if (o.status !== "cancelled") bkt.revenue += total;
         bkt.orders += 1;
       }
     });
 
-    // ================= TABLE BOOKINGS =================
-    bookings.forEach((b) => {
+    // Process Table Bookings
+    bookings.forEach((b: any) => {
+      if (!b) return;
+      const adv = Number(b.advancePaid) || 0;
       if (b.status !== "cancelled") {
-        totalRevenue += b.advancePaid;
-        if (b.paymentStatus === "pending") totalPending += b.advancePaid;
-        if (b.paymentStatus === "refunded") totalRefunded += b.advancePaid;
+        totalRevenue += adv;
+        if (b.paymentStatus === "pending") totalPending += adv;
+        if (b.paymentStatus === "refunded") totalRefunded += adv;
         if (b.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
-      uniqueCustomers.add(b.customer.phone);
+
+      const custKey = b.customer?.phone || b.customer?.name || "unknown";
+      uniqueCustomers.add(custKey);
 
       if (b.status !== "cancelled") {
-        const bkt = ensureBucket(new Date(b.createdAt));
-        if (bkt) bkt.revenue += b.advancePaid;
+        const bkt = ensureBucket(new Date(b.createdAt || Date.now()));
+        if (bkt) bkt.revenue += adv;
       }
     });
 
-    // ================= EVENT TICKETS =================
-    tickets.forEach((t) => {
+    // Process Event Tickets
+    tickets.forEach((t: any) => {
+      if (!t) return;
+      const adv = Number(t.advancePaid) || 0;
+      const totalPrice = Number(t.totalPrice) || adv;
       if (t.status !== "cancelled") {
-        totalRevenue += t.advancePaid;
-        if (t.paymentStatus === "pending") totalPending += t.totalPrice - t.advancePaid;
-        if (t.paymentStatus === "refunded") totalRefunded += t.advancePaid;
+        totalRevenue += adv;
+        if (t.paymentStatus === "pending")
+          totalPending += Math.max(totalPrice - adv, 0);
+        if (t.paymentStatus === "refunded") totalRefunded += adv;
         if (t.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
-      uniqueCustomers.add(t.customer.phone);
+
+      const custKey = t.customer?.phone || t.customer?.name || "unknown";
+      uniqueCustomers.add(custKey);
 
       if (t.status !== "cancelled") {
-        const bkt = ensureBucket(new Date(t.createdAt));
-        if (bkt) bkt.revenue += t.advancePaid;
+        const bkt = ensureBucket(new Date(t.createdAt || Date.now()));
+        if (bkt) bkt.revenue += adv;
       }
     });
 
-    // ================= TRIPS =================
-    trips.forEach((t) => {
+    // Process Trips
+    trips.forEach((t: any) => {
+      if (!t) return;
+      const charges = Number(t.serviceCharges) || 0;
       if (t.status !== "cancelled") {
-        totalRevenue += t.serviceCharges;
-        if (t.paymentStatus === "pending") totalPending += t.serviceCharges;
-        if (t.paymentStatus === "refunded") totalRefunded += t.serviceCharges;
+        totalRevenue += charges;
+        if (t.paymentStatus === "pending") totalPending += charges;
+        if (t.paymentStatus === "refunded") totalRefunded += charges;
         if (t.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
-      uniqueCustomers.add(t.customer.phone);
+
+      const custKey = t.customer?.phone || t.customer?.name || "unknown";
+      uniqueCustomers.add(custKey);
 
       if (t.status !== "cancelled") {
-        const bkt = ensureBucket(new Date(t.createdAt));
-        if (bkt) bkt.revenue += t.serviceCharges;
+        const bkt = ensureBucket(new Date(t.createdAt || Date.now()));
+        if (bkt) bkt.revenue += charges;
       }
     });
 
-    // ================= CELEBRATIONS =================
-    celebrations.forEach((c) => {
+    // Process Celebrations
+    celebrations.forEach((c: any) => {
+      if (!c) return;
+      const adv = Number(c.advancePaid) || 0;
+      const totalPrice = Number(c.totalPrice) || adv;
       if (c.status !== "cancelled") {
-        totalRevenue += c.advancePaid;
-        if (c.paymentStatus === "pending") totalPending += c.totalPrice - c.advancePaid;
-        if (c.paymentStatus === "refunded") totalRefunded += c.advancePaid;
+        totalRevenue += adv;
+        if (c.paymentStatus === "pending")
+          totalPending += Math.max(totalPrice - adv, 0);
+        if (c.paymentStatus === "refunded") totalRefunded += adv;
         if (c.paymentMethod === "online") onlineCount++;
         else codCount++;
       }
-      uniqueCustomers.add(c.customer.phone);
+
+      const custKey = c.customer?.phone || c.customer?.name || "unknown";
+      uniqueCustomers.add(custKey);
 
       if (c.status !== "cancelled") {
-        const bkt = ensureBucket(new Date(c.createdAt));
-        if (bkt) bkt.revenue += c.advancePaid;
+        const bkt = ensureBucket(new Date(c.createdAt || Date.now()));
+        if (bkt) bkt.revenue += adv;
       }
     });
 
@@ -185,14 +208,20 @@ export default function AdminReportsPage() {
       a.key.localeCompare(b.key)
     );
 
-    // ================= TOP ITEMS =================
+    // Top Selling Items
     const itemMap: Record<string, { name: string; qty: number; revenue: number }> = {};
-    orders.forEach((o) => {
-      if (o.status !== "cancelled") {
-        o.items.forEach((i) => {
-          if (!itemMap[i.name]) itemMap[i.name] = { name: i.name, qty: 0, revenue: 0 };
-          itemMap[i.name].qty += i.quantity;
-          itemMap[i.name].revenue += i.finalPrice * i.quantity;
+    orders.forEach((o: any) => {
+      if (o?.status !== "cancelled" && Array.isArray(o?.items)) {
+        o.items.forEach((i: any) => {
+          if (!i) return;
+          const itemName = i.name || "Unknown Item";
+          if (!itemMap[itemName]) {
+            itemMap[itemName] = { name: itemName, qty: 0, revenue: 0 };
+          }
+          const qty = Number(i.quantity) || 0;
+          const price = Number(i.finalPrice ?? i.price) || 0;
+          itemMap[itemName].qty += qty;
+          itemMap[itemName].revenue += price * qty;
         });
       }
     });
@@ -200,22 +229,27 @@ export default function AdminReportsPage() {
       .sort((a, b) => b.qty - a.qty)
       .slice(0, 5);
 
-    // ================= TOP CUSTOMERS =================
+    // Top Customers
     const customerMap: Record<
       string,
       { name: string; phone: string; spend: number; orders: number }
     > = {};
-    orders.forEach((o) => {
-      if (!customerMap[o.customer.phone]) {
-        customerMap[o.customer.phone] = {
-          name: o.customer.name,
-          phone: o.customer.phone,
+    orders.forEach((o: any) => {
+      if (!o) return;
+      const phone = o.customer?.phone || "N/A";
+      const name = o.customer?.name || "Guest";
+      const key = phone !== "N/A" ? phone : `guest-${name}`;
+
+      if (!customerMap[key]) {
+        customerMap[key] = {
+          name,
+          phone,
           spend: 0,
           orders: 0,
         };
       }
-      customerMap[o.customer.phone].spend += o.total;
-      customerMap[o.customer.phone].orders += 1;
+      customerMap[key].spend += Number(o.total) || 0;
+      customerMap[key].orders += 1;
     });
     const topCustomers = Object.values(customerMap)
       .sort((a, b) => b.spend - a.spend)
@@ -236,25 +270,30 @@ export default function AdminReportsPage() {
         celebrations: celebrations.length,
         revenue:
           bookings.reduce(
-            (s, b) => s + (b.status !== "cancelled" ? b.advancePaid : 0),
+            (s, b: any) =>
+              s + (b?.status !== "cancelled" ? Number(b?.advancePaid) || 0 : 0),
             0
           ) +
           celebrations.reduce(
-            (s, c) => s + (c.status !== "cancelled" ? c.advancePaid : 0),
+            (s, c: any) =>
+              s + (c?.status !== "cancelled" ? Number(c?.advancePaid) || 0 : 0),
             0
           ),
       },
       events: {
         tickets: tickets.length,
         revenue: tickets.reduce(
-          (s, t) => s + (t.status !== "cancelled" ? t.advancePaid : 0),
+          (s, t: any) =>
+            s + (t?.status !== "cancelled" ? Number(t?.advancePaid) || 0 : 0),
           0
         ),
       },
       delivery: {
         trips: trips.length,
         revenue: trips.reduce(
-          (s, t) => s + (t.status !== "cancelled" ? t.serviceCharges : 0),
+          (s, t: any) =>
+            s +
+            (t?.status !== "cancelled" ? Number(t?.serviceCharges) || 0 : 0),
           0
         ),
       },
@@ -265,7 +304,7 @@ export default function AdminReportsPage() {
   if (!mounted || !data)
     return <div className="text-slate-500 p-4">Loading reports...</div>;
 
-  // ================= CSV EXPORT =================
+  // CSV Export
   const handleExportCsv = () => {
     let headers: string[] = [];
     let rows: (string | number)[][] = [];
@@ -343,7 +382,7 @@ export default function AdminReportsPage() {
             Analytics
           </span>
           <h1 className="text-2xl md:text-4xl font-black text-slate-900 tracking-tight mt-1 md:mt-2">
-            Reports & Insights
+            Reports &amp; Insights
           </h1>
           <p className="text-sm md:text-base text-slate-500 mt-1">
             Track performance across all modules
@@ -624,14 +663,14 @@ export default function AdminReportsPage() {
               <ArrowUpRight className="w-5 h-5 text-green-500" /> Top Customers
             </h2>
             <div className="space-y-2 md:space-y-3">
-              {data.customers.topCustomers.map((c) => (
+              {data.customers.topCustomers.map((c, idx) => (
                 <div
-                  key={c.phone}
+                  key={`${c.phone}-${idx}`}
                   className="flex items-center justify-between p-3 md:p-4 border-b border-slate-50 last:border-0 gap-2"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 md:w-10 md:h-10 bg-slate-100 rounded-full flex items-center justify-center font-bold text-slate-600 flex-shrink-0 text-sm md:text-base">
-                      {c.name.charAt(0)}
+                      {(c.name || "G").charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <div className="font-bold text-slate-900 text-sm md:text-base truncate">
